@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { CircleHelp, Search, X } from 'lucide-vue-next'
+import { CircleHelp, Copy, Search, Users, X } from 'lucide-vue-next'
 import { adminAPI } from '@/api/admin'
 import type { AdminProduct, AdminUser, AdminUserProductPrice } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
@@ -19,8 +20,10 @@ import { confirmAction } from '@/utils/confirm'
 import { formatWholesaleSkuLabel, listActiveWholesaleSkus } from '@/utils/wholesalePricing'
 
 const { t, locale } = useI18n()
+const route = useRoute()
 
 const siteCurrency = ref('CNY')
+const siteBaseUrl = ref('')
 const formatPrice = (amount: number | string) => formatMoney(amount, siteCurrency.value)
 const productName = (product?: AdminProduct | null) =>
   product ? getLocalizedText(product.title || {}) || `#${product.id}` : '-'
@@ -155,42 +158,109 @@ const removePrice = async (row: AdminUserProductPrice) => {
   }
 }
 
-// --- 新增 / 修改弹窗 ---
+// --- 新增（全商品批量设置） / 单条修改弹窗 ---
 const showModal = ref(false)
 const submitting = ref(false)
 const productKeyword = ref('')
-const productResults = ref<AdminProduct[]>([])
-const productSearching = ref(false)
+const batchProductsLoading = ref(false)
+interface BatchPriceRow {
+  key: string
+  product_id: number
+  sku_id: number
+  title: string
+  slug: string
+  skuLabel: string
+  basePrice: number | string
+  price: string
+  originalPrice: string
+}
+const batchRows = ref<BatchPriceRow[]>([])
 const editingProduct = ref<AdminProduct | null>(null)
 const form = reactive({ sku_id: '0', price: '' as number | string })
 
 const activeSkus = computed(() => (editingProduct.value ? listActiveWholesaleSkus(editingProduct.value) : []))
 
-const searchProducts = async () => {
-  const keyword = productKeyword.value.trim()
-  if (!keyword) {
-    productResults.value = []
-    return
-  }
-  productSearching.value = true
+const filteredBatchRows = computed(() => {
+  const kw = productKeyword.value.trim().toLowerCase()
+  if (!kw) return batchRows.value
+  return batchRows.value.filter(
+    (row) =>
+      row.title.toLowerCase().includes(kw) ||
+      row.slug.toLowerCase().includes(kw) ||
+      row.skuLabel.toLowerCase().includes(kw) ||
+      String(row.product_id) === kw,
+  )
+})
+
+const loadBatchProducts = async () => {
+  if (!selectedUser.value) return
+  batchProductsLoading.value = true
   try {
-    const res = await adminAPI.getProducts({ page: 1, page_size: 8, search: keyword })
-    productResults.value = res.data.data || []
-  } catch {
-    productResults.value = []
+    const [prodRes, existingRes] = await Promise.all([
+      adminAPI.getProducts({ page: 1, page_size: 200 }),
+      adminAPI.getUserProductPrices({ user_id: selectedUser.value.id, page: 1, page_size: 200 }),
+    ])
+    const allProducts = (prodRes.data?.data || []) as AdminProduct[]
+    const existingList = (existingRes.data?.data || []) as AdminUserProductPrice[]
+    const existingMap = new Map<string, string>()
+    for (const item of existingList) {
+      existingMap.set(`${item.product_id}:${item.sku_id || 0}`, String(item.price_amount ?? ''))
+    }
+
+    const rows: BatchPriceRow[] = []
+    for (const product of allProducts) {
+      const title = productName(product)
+      const slug = String(product.slug || '')
+      const skus = listActiveWholesaleSkus(product)
+      if (skus.length > 1) {
+        for (const sku of skus) {
+          const skuId = Number(sku.id || 0)
+          const key = `${product.id}:${skuId}`
+          const current = existingMap.get(key) ?? ''
+          rows.push({
+            key,
+            product_id: product.id,
+            sku_id: skuId,
+            title,
+            slug,
+            skuLabel: formatWholesaleSkuLabel(sku, String(locale.value || 'zh-CN')),
+            basePrice: sku.price_amount ?? product.price_amount,
+            price: current,
+            originalPrice: current,
+          })
+        }
+      } else {
+        const key = `${product.id}:0`
+        const current = existingMap.get(key) ?? ''
+        rows.push({
+          key,
+          product_id: product.id,
+          sku_id: 0,
+          title,
+          slug,
+          skuLabel: t('admin.userPrices.skuAll'),
+          basePrice: product.price_amount,
+          price: current,
+          originalPrice: current,
+        })
+      }
+    }
+    batchRows.value = rows
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+    batchRows.value = []
   } finally {
-    productSearching.value = false
+    batchProductsLoading.value = false
   }
 }
-const debouncedSearchProducts = useDebounceFn(searchProducts, 300)
 
 const openModal = () => {
   productKeyword.value = ''
-  productResults.value = []
   editingProduct.value = null
   form.sku_id = '0'
   form.price = ''
   showModal.value = true
+  void loadBatchProducts()
 }
 
 const openEdit = async (row: AdminUserProductPrice) => {
@@ -198,19 +268,10 @@ const openEdit = async (row: AdminUserProductPrice) => {
   const product = productCache[row.product_id]
   if (!product) return
   productKeyword.value = ''
-  productResults.value = []
   editingProduct.value = product
   form.sku_id = String(row.sku_id || 0)
   form.price = Number(row.price_amount)
   showModal.value = true
-}
-
-const pickProduct = (product: AdminProduct) => {
-  editingProduct.value = product
-  productCache[product.id] = product
-  productResults.value = []
-  productKeyword.value = ''
-  form.sku_id = '0'
 }
 
 const selectedBasePrice = computed(() => {
@@ -223,8 +284,59 @@ const selectedBasePrice = computed(() => {
   return product.price_amount
 })
 
+const batchChangedPrices = computed(() => {
+  const items: Array<{ user_id: number; product_id: number; sku_id: number; price_amount: number }> = []
+  if (!selectedUser.value) return items
+  for (const row of batchRows.value) {
+    const trimmed = String(row.price ?? '').trim()
+    if (!trimmed || trimmed === row.originalPrice) continue
+    const num = Number(trimmed)
+    if (!Number.isFinite(num) || num <= 0) continue
+    items.push({
+      user_id: selectedUser.value.id,
+      product_id: row.product_id,
+      sku_id: row.sku_id,
+      price_amount: num,
+    })
+  }
+  return items
+})
+
 const savePrice = async () => {
-  if (!selectedUser.value || !editingProduct.value) return
+  if (!selectedUser.value) return
+
+  // 批量模式（列出所有商品直接设置）
+  if (!editingProduct.value) {
+    // 校验是否有非法的非空输入
+    for (const row of batchRows.value) {
+      const trimmed = String(row.price ?? '').trim()
+      if (!trimmed) continue
+      const num = Number(trimmed)
+      if (!Number.isFinite(num) || num <= 0) {
+        notifyError(t('admin.userPrices.errors.invalidPrice'))
+        return
+      }
+    }
+    const payload = batchChangedPrices.value
+    if (payload.length === 0) {
+      showModal.value = false
+      return
+    }
+    submitting.value = true
+    try {
+      await adminAPI.batchUpsertUserProductPrices({ prices: payload })
+      notifySuccess(t('admin.userPrices.saveSuccess'))
+      showModal.value = false
+      await fetchPrices()
+    } catch (err: any) {
+      notifyError(err?.response?.data?.message || err?.message)
+    } finally {
+      submitting.value = false
+    }
+    return
+  }
+
+  // 单条编辑模式
   const price = Number(form.price)
   if (!Number.isFinite(price) || price <= 0) {
     notifyError(t('admin.userPrices.errors.invalidPrice'))
@@ -255,13 +367,175 @@ const savePrice = async () => {
 const fetchSiteCurrency = async () => {
   try {
     const res = await adminAPI.getSettings({ key: 'site_config' })
-    const raw = String((res.data?.data as Record<string, unknown> | undefined)?.currency || 'CNY').trim().toUpperCase()
+    const data = res.data?.data as Record<string, unknown> | undefined
+    const raw = String(data?.currency || 'CNY').trim().toUpperCase()
     siteCurrency.value = /^[A-Z]{3}$/.test(raw) ? raw : 'CNY'
+    const brand = data?.brand as Record<string, unknown> | undefined
+    siteBaseUrl.value = String(brand?.site_url || '').trim().replace(/\/+$/, '')
   } catch {
     siteCurrency.value = 'CNY'
+    siteBaseUrl.value = ''
   }
 }
 fetchSiteCurrency()
+
+const copyTextToClipboard = async (text: string): Promise<boolean> => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+// --- 一键复制报价单 ---
+const copyingQuote = ref(false)
+const copyQuote = async () => {
+  if (!selectedUser.value || copyingQuote.value) return
+  copyingQuote.value = true
+  try {
+    const res = await adminAPI.getUserProductPrices({
+      user_id: selectedUser.value.id,
+      page: 1,
+      page_size: 200,
+    })
+    const list = (res.data?.data || []) as AdminUserProductPrice[]
+    if (list.length === 0) {
+      notifyError(t('admin.userPrices.copyQuoteEmpty'))
+      return
+    }
+    const lines = list.map((row) => {
+      const name = rowProductName(row)
+      const sku = row.sku_id ? ` [${skuLabelOf(row)}]` : ''
+      return `${name}${sku}：${formatPrice(row.price_amount)}`
+    })
+    const base = siteBaseUrl.value || window.location.origin
+    lines.push('')
+    lines.push(t('admin.userPrices.copyQuoteLoginLine', { url: `${base}/auth/login` }))
+    const ok = await copyTextToClipboard(lines.join('\n'))
+    if (ok) {
+      notifySuccess(t('admin.userPrices.copyQuoteSuccess', { count: list.length }))
+    }
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+  } finally {
+    copyingQuote.value = false
+  }
+}
+
+// --- 从其他代理复制价格 ---
+const showCopyModal = ref(false)
+const sourceKeyword = ref('')
+const allSourceUsers = ref<AdminUser[]>([])
+const sourceSearching = ref(false)
+const sourceUser = ref<AdminUser | null>(null)
+const sourcePrices = ref<AdminUserProductPrice[]>([])
+const sourcePricesLoading = ref(false)
+const copySubmitting = ref(false)
+
+const filteredSourceUsers = computed(() => {
+  const kw = sourceKeyword.value.trim().toLowerCase()
+  const base = allSourceUsers.value.filter((u) => u.id !== selectedUser.value?.id)
+  if (!kw) return base
+  return base.filter(
+    (u) =>
+      String(u.id) === kw ||
+      String(u.email || '').toLowerCase().includes(kw) ||
+      String(u.display_name || '').toLowerCase().includes(kw) ||
+      String((u as any).admin_note || '').toLowerCase().includes(kw),
+  )
+})
+
+const loadAllSourceUsers = async () => {
+  sourceSearching.value = true
+  try {
+    const res = await adminAPI.getUsers({ page: 1, page_size: 200 })
+    allSourceUsers.value = (res.data?.data || []) as AdminUser[]
+  } catch {
+    allSourceUsers.value = []
+  } finally {
+    sourceSearching.value = false
+  }
+}
+
+const openCopyFromModal = () => {
+  sourceKeyword.value = ''
+  sourceUser.value = null
+  sourcePrices.value = []
+  showCopyModal.value = true
+  void loadAllSourceUsers()
+}
+
+const pickSourceUser = async (user: AdminUser) => {
+  sourceUser.value = user
+  sourceKeyword.value = ''
+  sourcePricesLoading.value = true
+  try {
+    const res = await adminAPI.getUserProductPrices({ user_id: user.id, page: 1, page_size: 200 })
+    sourcePrices.value = (res.data?.data || []) as AdminUserProductPrice[]
+  } catch {
+    sourcePrices.value = []
+  } finally {
+    sourcePricesLoading.value = false
+  }
+}
+
+const confirmCopyFromUser = async () => {
+  if (!selectedUser.value || !sourceUser.value || sourcePrices.value.length === 0) return
+  copySubmitting.value = true
+  try {
+    const payload = sourcePrices.value
+      .map((row) => ({
+        user_id: selectedUser.value!.id,
+        product_id: row.product_id,
+        sku_id: row.sku_id || 0,
+        price_amount: Number(row.price_amount),
+      }))
+      .filter((item) => Number.isFinite(item.price_amount) && item.price_amount > 0)
+    if (payload.length === 0) {
+      notifyError(t('admin.userPrices.copyFromEmpty'))
+      return
+    }
+    await adminAPI.batchUpsertUserProductPrices({ prices: payload })
+    notifySuccess(t('admin.userPrices.copyFromSuccess', { count: payload.length }))
+    showCopyModal.value = false
+    await fetchPrices()
+  } catch (err: any) {
+    notifyError(err?.response?.data?.message || err?.message)
+  } finally {
+    copySubmitting.value = false
+  }
+}
+
+onMounted(async () => {
+  const rawUserId = Number(route.query.user_id || 0)
+  if (Number.isFinite(rawUserId) && rawUserId > 0) {
+    try {
+      const res = await adminAPI.getUser(rawUserId)
+      const user = res.data?.data as AdminUser | undefined
+      if (user && user.id) {
+        pickUser(user)
+      }
+    } catch {
+      // ignore invalid query user_id
+    }
+  }
+})
 
 const ruleKeys = ['admin.userPrices.ruleExclusive', 'admin.userPrices.ruleLowerOnly', 'admin.userPrices.ruleSkuFirst']
 </script>
@@ -320,7 +594,13 @@ const ruleKeys = ['admin.userPrices.ruleExclusive', 'admin.userPrices.ruleLowerO
         </div>
       </div>
 
-      <div class="flex justify-end">
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" :disabled="copyingQuote || prices.length === 0" @click="copyQuote">
+          <Copy class="mr-1.5 h-4 w-4" />{{ t('admin.userPrices.copyQuote') }}
+        </Button>
+        <Button variant="outline" @click="openCopyFromModal">
+          <Users class="mr-1.5 h-4 w-4" />{{ t('admin.userPrices.copyFromUser') }}
+        </Button>
         <Button @click="openModal">{{ t('admin.userPrices.add') }}</Button>
       </div>
 
@@ -374,40 +654,67 @@ const ruleKeys = ['admin.userPrices.ruleExclusive', 'admin.userPrices.ruleLowerO
     </template>
 
     <Dialog v-model:open="showModal">
-      <DialogScrollContent class="max-w-xl">
+      <DialogScrollContent :class="editingProduct ? 'max-w-xl' : 'max-w-3xl'">
         <DialogHeader>
           <DialogTitle>{{ t('admin.userPrices.modalTitle') }}</DialogTitle>
         </DialogHeader>
         <div class="space-y-4">
-          <div v-if="!editingProduct" class="relative">
-            <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('admin.userPrices.searchProduct') }}</label>
-            <Input
-              v-model="productKeyword"
-              :placeholder="t('admin.userPrices.productSearchPlaceholder')"
-              @input="debouncedSearchProducts"
-              @keyup.enter="searchProducts"
-            />
-            <div v-if="productResults.length" class="mt-1 overflow-hidden rounded-lg border border-border">
-              <button
-                v-for="product in productResults"
-                :key="product.id"
-                type="button"
-                class="flex w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-muted"
-                @click="pickProduct(product)"
-              >
-                <span class="truncate">#{{ product.id }} {{ productName(product) }}</span>
-                <span class="ml-3 shrink-0 font-mono text-xs text-muted-foreground">{{ formatPrice(product.price_amount) }}</span>
-              </button>
+          <div v-if="!editingProduct" class="space-y-3">
+            <div class="relative">
+              <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                v-model="productKeyword"
+                class="pl-9"
+                :placeholder="t('admin.userPrices.productSearchPlaceholder')"
+              />
             </div>
-            <div v-else-if="productKeyword.trim() && !productSearching" class="mt-1 text-xs text-muted-foreground">
-              {{ t('admin.userPrices.productNotFound') }}
+
+            <div class="max-h-[55vh] overflow-y-auto rounded-lg border border-border">
+              <Table>
+                <TableHeader class="sticky top-0 z-10 border-b border-border bg-muted/90 text-xs uppercase text-muted-foreground backdrop-blur">
+                  <TableRow>
+                    <TableHead class="px-4 py-2.5">{{ t('admin.userPrices.table.product') }}</TableHead>
+                    <TableHead class="px-4 py-2.5">{{ t('admin.userPrices.table.sku') }}</TableHead>
+                    <TableHead class="px-4 py-2.5">{{ t('admin.userPrices.table.basePrice') }}</TableHead>
+                    <TableHead class="w-[160px] px-4 py-2.5">{{ t('admin.userPrices.table.userPrice') }}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody class="divide-y divide-border">
+                  <TableRow v-if="batchProductsLoading">
+                    <TableCell :colspan="4" class="p-0"><TableSkeleton :columns="4" :rows="5" /></TableCell>
+                  </TableRow>
+                  <TableRow v-else-if="filteredBatchRows.length === 0">
+                    <TableCell colspan="4" class="px-4 py-6 text-center text-sm text-muted-foreground">
+                      {{ t('admin.userPrices.productNotFound') }}
+                    </TableCell>
+                  </TableRow>
+                  <TableRow v-for="row in filteredBatchRows" v-else :key="row.key" class="hover:bg-muted/30">
+                    <TableCell class="px-4 py-2.5">
+                      <div class="font-medium text-sm">{{ row.title }}</div>
+                      <div class="font-mono text-xs text-muted-foreground">#{{ row.product_id }}</div>
+                    </TableCell>
+                    <TableCell class="px-4 py-2.5 text-xs text-muted-foreground">{{ row.skuLabel }}</TableCell>
+                    <TableCell class="px-4 py-2.5 font-mono text-xs text-muted-foreground">{{ formatPrice(row.basePrice) }}</TableCell>
+                    <TableCell class="px-4 py-2.5">
+                      <Input
+                        v-model="row.price"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="h-8 font-mono"
+                        :placeholder="t('admin.userPrices.pricePlaceholder')"
+                      />
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
             </div>
           </div>
 
           <template v-else>
             <div class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
               <span class="truncate">#{{ editingProduct.id }} {{ productName(editingProduct) }}</span>
-              <Button size="sm" variant="outline" @click="editingProduct = null">{{ t('admin.userPrices.changeProduct') }}</Button>
+              <Button size="sm" variant="outline" @click="openModal">{{ t('admin.userPrices.changeProduct') }}</Button>
             </div>
 
             <div>
@@ -436,8 +743,75 @@ const ruleKeys = ['admin.userPrices.ruleExclusive', 'admin.userPrices.ruleLowerO
 
           <div class="flex justify-end gap-2">
             <Button type="button" variant="outline" @click="showModal = false">{{ t('admin.common.cancel') }}</Button>
-            <Button type="button" :disabled="submitting || !editingProduct" @click="savePrice">
+            <Button
+              type="button"
+              :disabled="submitting || (!editingProduct && batchChangedPrices.length === 0)"
+              @click="savePrice"
+            >
               {{ submitting ? t('admin.userPrices.saving') : t('admin.userPrices.save') }}
+            </Button>
+          </div>
+        </div>
+      </DialogScrollContent>
+    </Dialog>
+
+    <!-- 从其他代理复制价格弹窗 -->
+    <Dialog v-model:open="showCopyModal">
+      <DialogScrollContent class="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{{ t('admin.userPrices.copyFromTitle') }}</DialogTitle>
+        </DialogHeader>
+        <div class="space-y-4">
+          <div v-if="sourceUser" class="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm">
+            <span class="truncate">{{ userLabel(sourceUser) }}</span>
+            <Button size="sm" variant="outline" @click="sourceUser = null; sourcePrices = []">
+              <X class="mr-1 h-3.5 w-3.5" />{{ t('admin.userPrices.changeUser') }}
+            </Button>
+          </div>
+          <div v-else class="space-y-2.5">
+            <div class="relative">
+              <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                v-model="sourceKeyword"
+                class="pl-9"
+                :placeholder="t('admin.userPrices.userSearchPlaceholder')"
+              />
+            </div>
+            <div class="max-h-[45vh] overflow-y-auto rounded-lg border border-border divide-y divide-border">
+              <div v-if="sourceSearching" class="px-4 py-6 text-center text-xs text-muted-foreground">...</div>
+              <div v-else-if="filteredSourceUsers.length === 0" class="px-4 py-6 text-center text-xs text-muted-foreground">
+                {{ t('admin.userPrices.userNotFound') }}
+              </div>
+              <button
+                v-for="user in filteredSourceUsers"
+                v-else
+                :key="user.id"
+                type="button"
+                class="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm hover:bg-muted/60"
+                @click="pickSourceUser(user)"
+              >
+                <span class="truncate">{{ userLabel(user) }}</span>
+                <span v-if="(user as any).admin_note" class="max-w-[140px] shrink-0 truncate text-xs text-muted-foreground">
+                  {{ (user as any).admin_note }}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="sourceUser" class="rounded-lg border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+            <template v-if="sourcePricesLoading">...</template>
+            <template v-else-if="sourcePrices.length === 0">{{ t('admin.userPrices.copyFromEmpty') }}</template>
+            <template v-else>{{ t('admin.userPrices.copyFromPreview', { count: sourcePrices.length }) }}</template>
+          </div>
+
+          <div class="flex justify-end gap-2">
+            <Button type="button" variant="outline" @click="showCopyModal = false">{{ t('admin.common.cancel') }}</Button>
+            <Button
+              type="button"
+              :disabled="copySubmitting || !sourceUser || sourcePrices.length === 0"
+              @click="confirmCopyFromUser"
+            >
+              {{ copySubmitting ? t('admin.userPrices.saving') : t('admin.userPrices.copyFromConfirm') }}
             </Button>
           </div>
         </div>

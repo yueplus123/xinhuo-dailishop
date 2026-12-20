@@ -57,6 +57,7 @@ type UserDirectory interface {
 	List(filter UserListFilter) ([]userdomain.User, int64, error)
 	GetByID(id uint) (*userdomain.User, error)
 	GetByEmail(email string) (*userdomain.User, error)
+	Create(user *userdomain.User) error
 	Update(user *userdomain.User) error
 	BatchUpdateStatus(ids []uint, status string) error
 }
@@ -335,6 +336,104 @@ func (h *AdminHandler) GetAdminUser(c *gin.Context) {
 		WalletBalance:   account.Balance,
 		OAuthIdentities: oauthItems,
 	})
+}
+
+// CreateAdminUserRequest 管理员直接创建代理/用户请求。
+type CreateAdminUserRequest struct {
+	Email         string `json:"email" binding:"required"`
+	Password      string `json:"password" binding:"required"`
+	Nickname      string `json:"nickname"`
+	Locale        string `json:"locale"`
+	Status        string `json:"status"`
+	EmailVerified *bool  `json:"email_verified"`
+	AdminNote     string `json:"admin_note"`
+}
+
+// CreateAdminUser 管理员直接创建用户/代理账号。
+func (h *AdminHandler) CreateAdminUser(c *gin.Context) {
+	var req CreateAdminUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+
+	normalized, err := h.emails.NormalizeEmail(req.Email)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.email_invalid", nil)
+		return
+	}
+
+	existing, err := h.users.GetByEmail(normalized)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.user_create_failed", err)
+		return
+	}
+	if existing != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.email_exists", nil)
+		return
+	}
+
+	password := strings.TrimSpace(req.Password)
+	if len(password) < 6 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.password_weak", nil)
+		return
+	}
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.user_create_failed", err)
+		return
+	}
+
+	nickname := strings.TrimSpace(req.Nickname)
+	if nickname == "" {
+		if at := strings.IndexByte(normalized, '@'); at > 0 {
+			nickname = normalized[:at]
+		} else {
+			nickname = normalized
+		}
+		if len([]rune(nickname)) > 32 {
+			nickname = string([]rune(nickname)[:32])
+		}
+	}
+	if !userdomain.ValidDisplayName(nickname) {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.nickname_invalid", nil)
+		return
+	}
+
+	locale := strings.TrimSpace(req.Locale)
+	if locale == "" {
+		locale = constants.LocaleZhCN
+	}
+
+	status := strings.ToLower(strings.TrimSpace(req.Status))
+	if status != constants.UserStatusDisabled {
+		status = constants.UserStatusActive
+	}
+
+	now := time.Now()
+	var emailVerifiedAt *time.Time
+	if req.EmailVerified == nil || *req.EmailVerified {
+		emailVerifiedAt = &now
+	}
+
+	user := &userdomain.User{
+		Email:           normalized,
+		PasswordHash:    string(hashed),
+		DisplayName:     nickname,
+		Status:          status,
+		Locale:          locale,
+		EmailVerifiedAt: emailVerifiedAt,
+		AdminNote:       strings.TrimSpace(req.AdminNote),
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	if err := h.users.Create(user); err != nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.user_create_failed", err)
+		return
+	}
+	_ = h.authState.SetUserAuthState(c.Request.Context(), user)
+	response.Success(c, user)
 }
 
 // UpdateAdminUser 更新用户信息。

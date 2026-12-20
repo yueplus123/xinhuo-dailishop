@@ -68,11 +68,6 @@
                       ></span>
                       {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
                     </span>
-                    <span class="inline-flex h-5.5 items-center gap-1 rounded-[6px] border bg-secondary/70 px-2 text-[11px] font-medium text-muted-foreground">
-                      <UserPlus v-if="product.purchase_type === 'guest'" class="h-3 w-3" aria-hidden="true" />
-                      <Lock v-else class="h-3 w-3" aria-hidden="true" />
-                      {{ getPurchaseTypeLabel(product.purchase_type) }}
-                    </span>
                   </div>
 
                   <h1 class="mt-2.5 text-balance text-xl font-bold leading-snug tracking-[-0.025em] sm:text-2xl">
@@ -107,7 +102,7 @@
               </div>
 
               <!-- 真实阶梯批发价 -->
-              <div v-if="selectedSkuWholesaleRules.length" class="mt-4 rounded-[12px] border border-success/25 bg-success-soft px-3.5 py-2.5">
+              <div v-if="!requiresLogin && selectedSkuWholesaleRules.length" class="mt-4 rounded-[12px] border border-success/25 bg-success-soft px-3.5 py-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-xs font-semibold text-success">{{ t('products.wholesaleRulesTitle') }}</span>
                   <div class="flex flex-wrap gap-1.5">
@@ -123,7 +118,7 @@
               </div>
 
               <!-- 真实活动规则 -->
-              <div v-if="hasPromotionRules(product)" class="mt-3 rounded-[12px] border border-warning/30 bg-warning-soft px-3.5 py-2.5">
+              <div v-if="!requiresLogin && hasPromotionRules(product)" class="mt-3 rounded-[12px] border border-warning/30 bg-warning-soft px-3.5 py-2.5">
                 <h2 class="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-warning">
                   <Tag class="h-3.5 w-3.5" />
                   {{ t('products.promotionRulesTitle') }}
@@ -166,7 +161,7 @@
                   <div class="flex w-full items-start justify-between gap-2">
                     <span class="text-[13.5px] font-semibold leading-snug text-foreground">{{ skuDisplayText(sku) }}</span>
                     <span
-                      v-if="sku.price_amount != null"
+                      v-if="!requiresLogin && sku.price_amount != null"
                       class="shrink-0 font-mono text-xs font-bold"
                       :class="normalizeSkuId(sku.id) === selectedSkuId ? 'text-primary' : 'text-foreground/80'"
                     >
@@ -305,14 +300,14 @@
                 </dd>
               </div>
 
-              <div class="flex items-center justify-between gap-4">
+              <div v-if="!requiresLogin" class="flex items-center justify-between gap-4">
                 <dt class="shrink-0 text-muted-foreground">{{ t('atelier.receiptUnitQty') }}</dt>
                 <dd class="font-mono font-medium text-foreground">
                   {{ formatPrice(price.final, siteCurrency) }} × {{ quantity }}
                 </dd>
               </div>
 
-              <div v-if="price.note" class="flex items-center justify-between gap-4">
+              <div v-if="!requiresLogin && price.note" class="flex items-center justify-between gap-4">
                 <dt class="shrink-0 text-muted-foreground">{{ price.label }}</dt>
                 <dd class="text-right text-xs font-semibold" :class="price.tone">{{ price.note }}</dd>
               </div>
@@ -320,27 +315,32 @@
 
             <!-- 实时预计小计 -->
             <div class="py-4">
-              <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <span class="text-xs font-medium text-muted-foreground">{{ t('atelier.receiptSubtotal') }}</span>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <Badge v-if="(selectedSku && hasSkuPromotionPrice(selectedSku)) || (!selectedSku && hasPromotionPrice(product))" variant="danger" size="sm">
-                    {{ t('products.promotionTag') }}
-                  </Badge>
-                  <Badge v-if="showSelectedSkuMemberBadge" variant="warning" size="sm">{{ t('products.memberPriceTag') }}</Badge>
-                  <Badge v-if="hasSelectedSkuWholesalePrice" variant="success" size="sm">{{ t('products.wholesaleTag') }}</Badge>
+              <template v-if="requiresLogin">
+                <p class="text-sm font-semibold text-muted-foreground">{{ t('products.loginToViewPrice') }}</p>
+              </template>
+              <template v-else>
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <span class="text-xs font-medium text-muted-foreground">{{ t('atelier.receiptSubtotal') }}</span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <Badge v-if="(selectedSku && hasSkuPromotionPrice(selectedSku)) || (!selectedSku && hasPromotionPrice(product))" variant="danger" size="sm">
+                      {{ t('products.promotionTag') }}
+                    </Badge>
+                    <Badge v-if="showSelectedSkuMemberBadge" variant="warning" size="sm">{{ t('products.memberPriceTag') }}</Badge>
+                    <Badge v-if="hasSelectedSkuWholesalePrice" variant="success" size="sm">{{ t('products.wholesaleTag') }}</Badge>
+                  </div>
                 </div>
-              </div>
 
-              <div class="mt-1.5 flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-                <span class="flex items-baseline font-mono" :class="price.tone || 'text-foreground'">
-                  <b class="text-[32px] font-extrabold leading-none tracking-[-0.035em]">{{ subtotalParts.int }}</b>
-                  <span v-if="subtotalParts.dec" class="text-[18px] font-semibold opacity-70">.{{ subtotalParts.dec }}</span>
-                  <span v-if="siteCurrency" class="ml-1.5 font-sans text-xs font-semibold text-muted-foreground">{{ siteCurrency }}</span>
-                </span>
-                <span v-if="originalSubtotalDisplay" class="theme-price-original font-mono text-xs">
-                  {{ originalSubtotalDisplay }}
-                </span>
-              </div>
+                <div class="mt-1.5 flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
+                  <span class="flex items-baseline font-mono" :class="price.tone || 'text-foreground'">
+                    <b class="text-[32px] font-extrabold leading-none tracking-[-0.035em]">{{ subtotalParts.int }}</b>
+                    <span v-if="subtotalParts.dec" class="text-[18px] font-semibold opacity-70">.{{ subtotalParts.dec }}</span>
+                    <span v-if="siteCurrency" class="ml-1.5 font-sans text-xs font-semibold text-muted-foreground">{{ siteCurrency }}</span>
+                  </span>
+                  <span v-if="originalSubtotalDisplay" class="theme-price-original font-mono text-xs">
+                    {{ originalSubtotalDisplay }}
+                  </span>
+                </div>
+              </template>
             </div>
 
             <!-- 购买操作区 -->
@@ -459,14 +459,12 @@ import {
   ArrowRight,
   Check,
   Link2,
-  Lock,
   Minus,
   Plus,
   RotateCw,
   ShieldCheck,
   ShoppingCart,
   Tag,
-  UserPlus,
 } from 'lucide-vue-next'
 import { getImageUrl } from '../../utils/image'
 import { processHtmlForDisplay } from '../../utils/content'
@@ -502,7 +500,7 @@ const setupMobileBarObserver = () => {
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
-  getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockStatusLabel,
+  getFulfillmentTypeLabel, getStockStatusLabel,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,
   hasPromotionRules, getPromotionRules,

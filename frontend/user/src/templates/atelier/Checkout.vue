@@ -82,59 +82,12 @@
           />
 
           <section v-if="!userAuthStore.isAuthenticated" class="atelier-card rounded-[16px] bg-card p-5 md:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
               <h2 class="text-base font-bold tracking-[-0.015em]">{{ t('checkout.modeTitle') }}</h2>
-              <div class="inline-flex rounded-full bg-secondary p-1 text-xs font-semibold">
-                <button
-                  type="button"
-                  class="h-8 rounded-full px-3.5 transition-colors"
-                  :class="checkoutMode === 'guest' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
-                  :aria-pressed="checkoutMode === 'guest'"
-                  @click="checkoutMode = 'guest'"
-                >
-                  {{ t('checkout.guestPurchase') }}
-                </button>
-                <RouterLink
-                  to="/auth/login"
-                  class="flex h-8 items-center rounded-full px-3.5 text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  {{ t('checkout.memberPurchase') }}
-                </RouterLink>
-              </div>
+              <Button as-child size="sm" class="rounded-full">
+                <RouterLink to="/auth/login">{{ t('checkout.memberPurchase') }}</RouterLink>
+              </Button>
             </div>
-
-            <template v-if="checkoutMode === 'guest'">
-              <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-                <Input v-model="guestEmail" type="email" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestEmailPlaceholder')" />
-                <Input v-model="guestPassword" type="password" class="h-11 rounded-[12px]" :placeholder="t('checkout.guestPasswordPlaceholder')" />
-              </div>
-              <p v-if="guestEmail && !guestEmailValid" class="mt-2 text-xs text-destructive">{{ t('error.email_invalid') }}</p>
-
-              <div v-if="guestCaptchaEnabled" class="mt-4 space-y-2">
-                <p class="text-[12.5px] font-semibold text-muted-foreground">{{ t('auth.common.captchaLabel') }}</p>
-                <ImageCaptcha
-                  v-if="captchaProvider === 'image'"
-                  ref="guestImageCaptchaRef"
-                  v-model="guestCaptchaPayload"
-                  :disabled="submitting"
-                  @config-stale="handleGuestCaptchaConfigStale"
-                />
-                <TurnstileCaptcha
-                  v-else-if="captchaProvider === 'turnstile'"
-                  ref="guestTurnstileRef"
-                  v-model="guestTurnstileToken"
-                  :site-key="guestTurnstileSiteKey"
-                />
-              </div>
-
-              <div class="mt-4 rounded-[14px] border bg-background px-4 py-3 text-xs text-muted-foreground">
-                <p class="font-semibold text-foreground">{{ t('checkout.guestInstructions.title') }}</p>
-                <ul class="mt-1.5 list-disc space-y-1 pl-4">
-                  <li>{{ t('checkout.guestInstructions.email') }}</li>
-                  <li>{{ t('checkout.guestInstructions.password') }}</li>
-                </ul>
-              </div>
-            </template>
           </section>
 
           <section v-if="!isResellerTenant" class="atelier-card rounded-[16px] bg-card p-5 md:p-6">
@@ -295,8 +248,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass } from '../../utils/alerts'
-import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
-import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
 import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue'
 import EmptyState from '../../components/EmptyState.vue'
 import SmartImage from '../../components/SmartImage.vue'
@@ -317,9 +268,6 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, isResellerTenant,
-  checkoutMode, guestEmail, guestPassword, guestEmailValid,
-  guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
-  guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
   previewLoading, couponRefreshing, previewStatusText, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
@@ -330,7 +278,4 @@ const {
 } = useCheckout()
 
 const previewTotalParts = computed(() => splitPrice(formatPrice(previewTotal.value, '')))
-
-void guestImageCaptchaRef
-void guestTurnstileRef
 </script>

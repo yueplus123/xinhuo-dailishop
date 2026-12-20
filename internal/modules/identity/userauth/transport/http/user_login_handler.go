@@ -76,63 +76,9 @@ func (h *UserLoginHandler) recordLogin(c *gin.Context, email string, userID uint
 	}
 }
 
-// UserRegister 用户注册。
+// UserRegister 用户注册（自助注册已关闭，统一由管理员在后台开通代理账户）。
 func (h *UserLoginHandler) UserRegister(c *gin.Context) {
-	var req UserRegisterRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		ginutil.RespondBindError(c, err)
-		return
-	}
-
-	registrationEnabled, err := h.settings.GetRegistrationEnabled(true)
-	if err != nil {
-		ginutil.RespondError(c, response.CodeInternal, "error.register_failed", err)
-		return
-	}
-	if !registrationEnabled {
-		ginutil.RespondError(c, response.CodeForbidden, "error.registration_disabled", nil)
-		return
-	}
-
-	emailVerificationEnabled, err := h.settings.GetEmailVerificationEnabled(true)
-	if err != nil {
-		ginutil.RespondError(c, response.CodeInternal, "error.register_failed", err)
-		return
-	}
-
-	user, token, expiresAt, err := h.auth.Register(c.Request.Context(), req.Email, req.Password, req.Code, req.InviteCode, req.AgreementAccepted, emailVerificationEnabled)
-	if err != nil {
-		if respondInviteCodeError(c, err) {
-			return
-		}
-		switch {
-		case errors.Is(err, ErrInvalidEmail):
-			ginutil.RespondError(c, response.CodeBadRequest, "error.email_invalid", nil)
-		case errors.Is(err, ErrEmailExists):
-			ginutil.RespondError(c, response.CodeBadRequest, "error.email_exists", nil)
-		case errors.Is(err, ErrEmailDomainNotAllowed):
-			ginutil.RespondError(c, response.CodeBadRequest, "error.email_domain_not_allowed", nil)
-		case errors.Is(err, ErrVerifyCodeInvalid):
-			ginutil.RespondError(c, response.CodeBadRequest, "error.verify_code_invalid", nil)
-		case errors.Is(err, ErrVerifyCodeExpired):
-			ginutil.RespondError(c, response.CodeBadRequest, "error.verify_code_expired", nil)
-		case errors.Is(err, ErrVerifyCodeAttemptsExceeded):
-			ginutil.RespondError(c, response.CodeBadRequest, "error.verify_code_attempts_exceeded", nil)
-		case errors.Is(err, ErrAgreementRequired):
-			ginutil.RespondError(c, response.CodeBadRequest, "error.agreement_required", nil)
-		case errors.Is(err, ErrWeakPassword):
-			respondWeakPassword(c, err)
-		default:
-			ginutil.RespondError(c, response.CodeInternal, "error.register_failed", err)
-		}
-		return
-	}
-
-	response.Success(c, gin.H{
-		"user":       userpresenter.NewUserAuthBriefResp(user),
-		"token":      token,
-		"expires_at": expiresAt.Format("2006-01-02T15:04:05Z07:00"),
-	})
+	ginutil.RespondError(c, response.CodeForbidden, "error.registration_disabled", nil)
 }
 
 // UserLogin 用户登录。

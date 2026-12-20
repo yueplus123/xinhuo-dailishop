@@ -18,7 +18,7 @@ export interface DetailPrice {
   saved: unknown
 }
 
-/** 商品详情页展示的价格。优先级：批发 > 促销 > 会员 > 原价 */
+/** 商品详情页展示的价格。优先级：专属价 > 批发 > 促销 > 原价 */
 export function resolveDetailPrice(input: DetailPriceInput): DetailPrice {
   const { skuPrice, wholesale, skuPromotion, memberPrice, productPrice, productPromotion } = input
   const plain = (final: unknown): DetailPrice => ({ final, original: null, kind: '', saved: null })
@@ -29,15 +29,20 @@ export function resolveDetailPrice(input: DetailPriceInput): DetailPrice {
       : plain(productPrice)
   }
 
-  const off = (final: unknown, kind: DetailPriceKind): DetailPrice =>
-    ({ final, original: skuPrice, kind, saved: Number(skuPrice) - Number(final) })
+  const off = (final: unknown, kind: DetailPriceKind): DetailPrice => {
+    const diff = Number(skuPrice) - Number(final)
+    if (diff > 0) {
+      return { final, original: skuPrice, kind, saved: diff }
+    }
+    return { final, original: null, kind, saved: null }
+  }
 
+  if (memberPrice !== undefined && memberPrice !== null) return off(memberPrice, 'member')
   if (wholesale) return off(wholesale.final, wholesale.isMember ? 'member' : 'wholesale')
   if (skuPromotion) {
     return skuPromotion.memberFinal !== undefined && skuPromotion.memberFinal !== null
       ? off(skuPromotion.memberFinal, 'member')
       : { final: skuPromotion.price, original: skuPrice, kind: 'promotion', saved: skuPromotion.save }
   }
-  if (memberPrice !== undefined && memberPrice !== null) return off(memberPrice, 'member')
   return plain(skuPrice)
 }

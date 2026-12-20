@@ -75,44 +75,10 @@
 
         <!-- 下单方式 -->
         <section v-if="!userAuthStore.isAuthenticated" class="rounded-xl border bg-card p-5">
-          <h2 class="mb-3.5 text-lg font-bold">{{ t('checkout.modeTitle') }}</h2>
-          <div class="mb-3.5 flex flex-wrap gap-2.5">
-            <Button type="button" size="sm" class="rounded-full" :variant="checkoutMode === 'guest' ? 'default' : 'outline'" @click="checkoutMode = 'guest'">{{ t('checkout.guestPurchase') }}</Button>
-            <Button as-child variant="outline" size="sm" class="rounded-full"><RouterLink to="/auth/login">{{ t('checkout.memberPurchase') }}</RouterLink></Button>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-lg font-bold">{{ t('checkout.modeTitle') }}</h2>
+            <Button as-child size="sm" class="rounded-full"><RouterLink to="/auth/login">{{ t('checkout.memberPurchase') }}</RouterLink></Button>
           </div>
-
-          <template v-if="checkoutMode === 'guest'">
-            <div class="grid gap-3 sm:grid-cols-2">
-              <Input v-model="guestEmail" type="email" class="h-11" :placeholder="t('checkout.guestEmailPlaceholder')" />
-              <Input v-model="guestPassword" type="password" class="h-11" :placeholder="t('checkout.guestPasswordPlaceholder')" />
-            </div>
-
-            <div v-if="guestCaptchaEnabled" class="mt-3.5">
-              <p class="mb-2 text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">{{ t('auth.common.captchaLabel') }}</p>
-              <ImageCaptcha
-                v-if="captchaProvider === 'image'"
-                ref="guestImageCaptchaRef"
-                v-model="guestCaptchaPayload"
-                :disabled="submitting"
-                @config-stale="handleGuestCaptchaConfigStale"
-              />
-              <TurnstileCaptcha
-                v-else-if="captchaProvider === 'turnstile'"
-                ref="guestTurnstileRef"
-                v-model="guestTurnstileToken"
-                :site-key="guestTurnstileSiteKey"
-              />
-            </div>
-
-            <div class="mt-3.5 rounded-sm border border-[color:var(--teal-strong)] bg-[color:var(--teal-soft)] px-3.5 py-3 text-[13px] text-[color:var(--teal-strong)]">
-              <p class="font-bold">{{ t('checkout.guestInstructions.title') }}</p>
-              <ul class="mt-2 grid list-disc gap-0.5 pl-4.5">
-                <li>{{ t('checkout.guestInstructions.email') }}</li>
-                <li>{{ t('checkout.guestInstructions.password') }}</li>
-              </ul>
-            </div>
-            <p v-if="guestEmail && !guestEmailValid" class="mt-2 text-[13px] text-destructive">{{ t('error.email_invalid') }}</p>
-          </template>
         </section>
       </div>
 
@@ -203,8 +169,6 @@ import { useI18n } from 'vue-i18n'
 import { ChevronRight, Package, ShoppingCart } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
-import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
 import CheckoutManualForm from '../../components/checkout/CheckoutManualForm.vue'
 import VaultCheckoutSteps from './components/VaultCheckoutSteps.vue'
 import { useCheckout } from '../../composables/useCheckout'
@@ -218,9 +182,6 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, isResellerTenant,
-  checkoutMode, guestEmail, guestPassword, guestEmailValid,
-  guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
-  guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
   previewLoading, couponRefreshing, previewStatusText, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
@@ -230,7 +191,4 @@ const {
   submitting, canSubmit, handleSubmit,
 } = useCheckout()
 
-// 字符串模板 ref，逻辑在 composable 内，显式标记避免 noUnusedLocals 误报。
-void guestImageCaptchaRef
-void guestTurnstileRef
 </script>

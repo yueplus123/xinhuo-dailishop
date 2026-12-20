@@ -124,7 +124,7 @@ export function useCheckout() {
   // 分销白标店内后端会清零优惠券/促销/会员/批发等所有折扣（reseller 定价为固定加价），
   // 据此在结算页隐藏优惠券输入与恒为 0 的折扣预览行，避免买家填了无效优惠码。
   const isResellerTenant = computed(() => appStore.isResellerTenant)
-  const showBalanceOption = computed(() => userAuthStore.isAuthenticated)
+  const showBalanceOption = computed(() => false)
   const expectedWalletPaidCents = computed(() => {
     if (!showBalanceOption.value || !useBalance.value) return 0
     const balance = amountToCents(walletBalance.value)
@@ -281,7 +281,7 @@ export function useCheckout() {
     return hasPositiveAmount(amount) ? `-${formatPrice(amount, currency)}` : formatPrice(amount, currency)
   }
 
-  const checkoutMode = ref<'guest' | 'member'>('guest')
+  const checkoutMode = ref<'guest' | 'member'>('member')
   const guestEmail = ref('')
   const guestPassword = ref('')
   const GUEST_PASSWORD_MIN_LENGTH = 6
@@ -551,7 +551,7 @@ export function useCheckout() {
 
   const manualFormFingerprint = computed(() => JSON.stringify(manualFormData.value))
 
-  const isGuestCheckout = computed(() => !userAuthStore.isAuthenticated && checkoutMode.value === 'guest')
+  const isGuestCheckout = computed(() => false)
   const guestEmailValid = computed(() => {
     if (!isGuestCheckout.value) return true
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.value.trim())

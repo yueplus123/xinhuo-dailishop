@@ -58,13 +58,18 @@
     </span>
 
     <div class="flex shrink-0 flex-col items-end tabular-nums">
-      <span v-if="price.discounted" class="theme-price-original text-[11px] leading-tight"
-        :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })">
-        {{ formatPrice(product.price_amount, siteCurrency) }}
-      </span>
-      <span class="flex items-baseline gap-1 whitespace-nowrap" :class="price.class" :aria-label="price.aria">
-        <b class="text-[19px] font-bold leading-tight tracking-tight">{{ formatPrice(price.amount, '') }}</b>
-        <span v-if="siteCurrency" class="text-[11px] font-semibold text-muted-foreground">{{ siteCurrency }}</span>
+      <template v-if="userAuthStore.isAuthenticated">
+        <span v-if="price.discounted" class="theme-price-original text-[11px] leading-tight"
+          :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })">
+          {{ formatPrice(product.price_amount, siteCurrency) }}
+        </span>
+        <span class="flex items-baseline gap-1 whitespace-nowrap" :class="price.class" :aria-label="price.aria">
+          <b class="text-[19px] font-bold leading-tight tracking-tight">{{ formatPrice(price.amount, '') }}</b>
+          <span v-if="siteCurrency" class="text-[11px] font-semibold text-muted-foreground">{{ siteCurrency }}</span>
+        </span>
+      </template>
+      <span v-else class="whitespace-nowrap text-xs font-semibold text-muted-foreground">
+        {{ t('products.loginToViewPrice') }}
       </span>
     </div>
 
@@ -145,13 +150,18 @@
 
       <div class="mt-auto flex items-end justify-between gap-2 pt-3">
         <div class="flex min-w-0 flex-col tabular-nums">
-          <span v-if="price.discounted" class="theme-price-original truncate text-[11px] leading-tight"
-            :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })">
-            {{ formatPrice(product.price_amount, siteCurrency) }}
-          </span>
-          <span class="flex items-baseline gap-1 whitespace-nowrap" :class="price.class" :aria-label="price.aria">
-            <b class="text-[19px] font-bold leading-tight tracking-tight" :class="lead && 'md:text-[28px]'">{{ formatPrice(price.amount, '') }}</b>
-            <span v-if="siteCurrency" class="text-[11px] font-semibold text-muted-foreground" :class="lead && 'md:text-[13px]'">{{ siteCurrency }}</span>
+          <template v-if="userAuthStore.isAuthenticated">
+            <span v-if="price.discounted" class="theme-price-original truncate text-[11px] leading-tight"
+              :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })">
+              {{ formatPrice(product.price_amount, siteCurrency) }}
+            </span>
+            <span class="flex items-baseline gap-1 whitespace-nowrap" :class="price.class" :aria-label="price.aria">
+              <b class="text-[19px] font-bold leading-tight tracking-tight" :class="lead && 'md:text-[28px]'">{{ formatPrice(price.amount, '') }}</b>
+              <span v-if="siteCurrency" class="text-[11px] font-semibold text-muted-foreground" :class="lead && 'md:text-[13px]'">{{ siteCurrency }}</span>
+            </span>
+          </template>
+          <span v-else class="whitespace-nowrap text-xs font-semibold text-muted-foreground">
+            {{ t('products.loginToViewPrice') }}
           </span>
         </div>
         <button
@@ -191,6 +201,7 @@ import { computed, ref, watch } from 'vue'
 import { Clock, ShoppingCart, Zap } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl, placeholderHue } from '../utils/image'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
+import { useUserAuthStore } from '../stores/userAuth'
 
 const props = withDefaults(defineProps<{
   product: any
@@ -211,6 +222,7 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const userAuthStore = useUserAuthStore()
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const { getFulfillmentTypeLabel, getStockStatusLabel, isSoldOut, hasPromotionPrice, getPromotionPriceAmount, hasPromotionRules, hasWholesalePrices, getCardExclusivePrice } = useProductLabels()
 const exclusivePrice = computed(() => getCardExclusivePrice(props.product))
@@ -222,7 +234,8 @@ const description = computed(() => getLocalizedText(props.product.description))
 const price = computed(() => {
   const p = props.product
   if (exclusivePrice.value !== null) {
-    return { amount: exclusivePrice.value, discounted: true, class: 'text-amber-600 dark:text-amber-300', aria: undefined }
+    const isLower = Number(exclusivePrice.value) < Number(p.price_amount || 0)
+    return { amount: exclusivePrice.value, discounted: isLower, class: 'text-amber-600 dark:text-amber-300', aria: undefined }
   }
   if (hasPromotionPrice(p)) {
     const amount = getPromotionPriceAmount(p)

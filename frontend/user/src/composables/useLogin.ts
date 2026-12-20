@@ -145,7 +145,7 @@ export function useLogin() {
   }
 
   const redirectAfterLogin = () => {
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/me/orders'
+    const redirect = typeof route.query.redirect === 'string' && route.query.redirect ? route.query.redirect : '/'
     return router.push(redirect)
   }
 

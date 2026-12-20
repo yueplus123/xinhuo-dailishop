@@ -177,16 +177,12 @@ const router = createRouter({
         {
             path: '/me/profile',
             name: 'personal-center-profile',
-            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
-            props: { section: 'profile' },
-            meta: { requiresUserAuth: true }
+            redirect: '/me',
         },
         {
             path: '/me/security',
             name: 'personal-center-security',
-            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
-            props: { section: 'security' },
-            meta: { requiresUserAuth: true }
+            redirect: '/me',
         },
         {
             path: '/me/orders',
@@ -198,36 +194,27 @@ const router = createRouter({
         {
             path: '/me/wallet',
             name: 'personal-center-wallet',
-            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
-            props: { section: 'wallet' },
-            meta: { requiresUserAuth: true }
+            redirect: '/me',
         },
         {
             path: '/me/gift-cards',
             name: 'personal-center-gift-cards',
-            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
-            props: { section: 'giftCard' },
-            meta: { requiresUserAuth: true }
+            redirect: '/me',
         },
         {
             path: '/me/api',
             name: 'personal-center-api',
-            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
-            props: { section: 'api' },
-            meta: { requiresUserAuth: true }
+            redirect: '/me',
         },
         {
             path: '/me/affiliate',
             name: 'personal-center-affiliate',
-            component: templateView('PersonalCenter', () => import('../views/PersonalCenter.vue')),
-            props: { section: 'affiliate' },
-            meta: { requiresUserAuth: true }
+            redirect: '/me',
         },
         {
             path: '/me/reseller',
             name: 'personal-center-reseller',
-            redirect: '/reseller',
-            meta: { requiresUserAuth: true, resellerConsole: true }
+            redirect: '/me',
         },
         {
             path: '/reseller',
@@ -309,8 +296,7 @@ const router = createRouter({
         {
             path: '/auth/register',
             name: 'user-register',
-            component: templateView('auth/Register', () => import('../views/auth/Register.vue')),
-            meta: { userGuest: true }
+            redirect: '/auth/login',
         },
         {
             path: '/auth/forgot',
@@ -347,24 +333,26 @@ router.beforeEach(async (to, _from, next) => {
         await appStore.loadConfig()
     }
 
-    if (to.meta.requiresUserAuth) {
-        if (!userAuthStore.isAuthenticated) {
+    // 全站强制登录：除登录/找回密码/第三方回调与法律条款页外，未登录一律跳转至登录页
+    const isPublicAuthOrLegalRoute =
+        to.path.startsWith('/auth/') ||
+        to.path === '/terms' ||
+        to.path === '/privacy'
+
+    if (!userAuthStore.isAuthenticated) {
+        if (isPublicAuthOrLegalRoute) {
+            next()
+        } else if (to.fullPath && to.fullPath !== '/') {
             const redirect = encodeURIComponent(to.fullPath)
             next(`/auth/login?redirect=${redirect}`)
-        } else if (to.meta.resellerConsole && !appStore.canAccessResellerConsole) {
-            next('/me/orders')
         } else {
-            next()
+            next('/auth/login')
         }
-    }
-    else if (to.meta.userGuest) {
-        if (userAuthStore.isAuthenticated) {
-            next('/me/orders')
-        } else {
-            next()
-        }
-    }
-    else {
+    } else if (to.meta.userGuest) {
+        next('/')
+    } else if (to.meta.resellerConsole && !appStore.canAccessResellerConsole) {
+        next('/me')
+    } else {
         next()
     }
 })

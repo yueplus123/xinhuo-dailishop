@@ -201,12 +201,11 @@ func (h *Handler) GetConfig(c *gin.Context) {
 	data["affiliate"] = affiliateSetting
 
 	data["smtp_enabled"] = h.settings.GetSMTPEnabled()
-	registrationEnabled, _ := h.settings.GetRegistrationEnabled(true)
 	emailVerificationEnabled, _ := h.settings.GetEmailVerificationEnabled(true)
-	data["registration_enabled"] = registrationEnabled
+	// 自助注册已关闭，统一由后台开户。
+	data["registration_enabled"] = false
 	data["email_verification_enabled"] = emailVerificationEnabled
-	inviteOnly, _ := h.settings.GetRegistrationInviteOnly()
-	data["invite_only_enabled"] = registrationEnabled && inviteOnly
+	data["invite_only_enabled"] = false
 	enabled, allowedDomains, policyErr := h.settings.GetRegistrationEmailDomainPolicy()
 	if policyErr != nil {
 		ginutil.RespondError(c, response.CodeInternal, "error.config_fetch_failed", policyErr)

@@ -51,10 +51,6 @@
               <component :is="product.fulfillment_type === 'auto' ? Zap : Pencil" class="h-3.5 w-3.5" />
               {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
             </span>
-            <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold" :class="product.purchase_type === 'guest' ? 'bg-[color:var(--gold-soft)] text-[color:var(--gold-strong)]' : 'bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]'">
-              <component :is="product.purchase_type === 'guest' ? UserPlus : Lock" class="h-3.5 w-3.5" />
-              {{ getPurchaseTypeLabel(product.purchase_type) }}
-            </span>
           </div>
 
           <div v-if="product.tags && product.tags.length" class="mb-1 flex flex-wrap gap-1.5">
@@ -70,8 +66,27 @@
               <span v-if="hasSelectedSkuWholesalePrice" class="inline-flex items-center rounded-full bg-[color:var(--teal-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--teal-strong)]">{{ t('products.wholesaleTag') }}</span>
             </div>
 
-            <!-- 1. SKU 批发价 -->
-            <template v-if="selectedSku && hasSelectedSkuWholesalePrice">
+            <!-- 未登录隐藏价格 -->
+            <template v-if="requiresLogin">
+              <button
+                type="button"
+                class="inline-flex items-center gap-2 rounded-full border bg-secondary px-4 py-2 text-sm font-semibold text-foreground transition hover:bg-primary hover:text-white"
+                @click="goLogin"
+              >
+                <Lock class="h-4 w-4" />
+                {{ t('products.loginToViewPrice') }}
+              </button>
+            </template>
+            <!-- 1. SKU 专属价（优先级最高） -->
+            <template v-else-if="selectedSku && hasMemberPrice">
+              <div class="flex flex-wrap items-baseline gap-3">
+                <span class="text-[40px] font-extrabold tabular-nums text-[color:var(--gold-strong)]">{{ formatPrice(selectedSkuMemberPrice!, siteCurrency) }}</span>
+                <span v-if="selectedSkuMemberPrice! < Number(selectedSku.price_amount || 0)" class="font-semibold text-muted-foreground line-through">{{ formatPrice(selectedSku.price_amount, siteCurrency) }}</span>
+              </div>
+              <p v-if="selectedSkuMemberPrice! < Number(selectedSku.price_amount || 0)" class="mt-2 text-sm font-semibold text-[color:var(--gold-strong)]">{{ t('products.memberPriceTag') }} · {{ t('products.saveAmount') }} {{ formatPrice(Number(selectedSku.price_amount) - selectedSkuMemberPrice!, siteCurrency) }}</p>
+            </template>
+            <!-- 2. SKU 批发价 -->
+            <template v-else-if="selectedSku && hasSelectedSkuWholesalePrice">
               <div class="flex flex-wrap items-baseline gap-3">
                 <span class="text-[40px] font-extrabold tabular-nums" :class="selectedSkuWholesaleFinalIsMember ? 'text-[color:var(--gold-strong)]' : 'text-[color:var(--teal-strong)]'">{{ formatPrice(selectedSkuWholesaleFinalPrice!, siteCurrency) }}</span>
                 <span class="font-semibold text-muted-foreground line-through">{{ formatPrice(selectedSku.price_amount, siteCurrency) }}</span>
@@ -80,7 +95,7 @@
                 {{ selectedSkuWholesaleFinalIsMember ? t('products.memberPriceTag') : t('products.wholesaleTag') }} · {{ t('products.saveAmount') }} {{ formatPrice(Number(selectedSku.price_amount) - Number(selectedSkuWholesaleFinalPrice), siteCurrency) }}
               </p>
             </template>
-            <!-- 2. SKU 促销价 -->
+            <!-- 3. SKU 促销价 -->
             <template v-else-if="selectedSku && hasSkuPromotionPrice(selectedSku)">
               <div class="flex flex-wrap items-baseline gap-3">
                 <span v-if="selectedSkuPromotionFinalIsMember" class="text-[40px] font-extrabold tabular-nums text-[color:var(--gold-strong)]">{{ formatPrice(selectedSkuPromotionFinalPrice!, siteCurrency) }}</span>
@@ -89,14 +104,6 @@
               </div>
               <p v-if="selectedSkuPromotionFinalIsMember" class="mt-2 text-sm font-semibold text-[color:var(--gold-strong)]">{{ t('products.memberPriceTag') }} · {{ t('products.saveAmount') }} {{ formatPrice(Number(selectedSku.price_amount) - Number(selectedSkuPromotionFinalPrice), siteCurrency) }}</p>
               <p v-else class="mt-2 text-sm font-semibold text-destructive">{{ t('products.saveAmount') }} {{ formatPrice(getSkuPromotionSaveAmount(selectedSku), siteCurrency) }}</p>
-            </template>
-            <!-- 3. SKU 会员价 -->
-            <template v-else-if="selectedSku && hasMemberPrice">
-              <div class="flex flex-wrap items-baseline gap-3">
-                <span class="text-[40px] font-extrabold tabular-nums text-[color:var(--gold-strong)]">{{ formatPrice(selectedSkuMemberPrice!, siteCurrency) }}</span>
-                <span class="font-semibold text-muted-foreground line-through">{{ formatPrice(selectedSku.price_amount, siteCurrency) }}</span>
-              </div>
-              <p class="mt-2 text-sm font-semibold text-[color:var(--gold-strong)]">{{ t('products.memberPriceTag') }} · {{ t('products.saveAmount') }} {{ formatPrice(Number(selectedSku.price_amount) - selectedSkuMemberPrice!, siteCurrency) }}</p>
             </template>
             <!-- 4. SKU 原价 -->
             <div v-else-if="selectedSku" class="flex flex-wrap items-baseline gap-3">
@@ -117,7 +124,7 @@
           </div>
 
           <!-- 批发规则 -->
-          <div v-if="selectedSkuWholesaleRules.length" class="mb-[18px] rounded-md bg-[color:var(--teal-soft)] px-[15px] py-3">
+          <div v-if="!requiresLogin && selectedSkuWholesaleRules.length" class="mb-[18px] rounded-md bg-[color:var(--teal-soft)] px-[15px] py-3">
             <h4 class="mb-2 text-[13.5px] font-bold text-[color:var(--teal-strong)]">{{ t('products.wholesaleRulesTitle') }}</h4>
             <div class="flex flex-wrap gap-1.5">
               <span v-for="tier in selectedSkuWholesaleRules" :key="`${tier.sku_id || tier.sku_code || 'all'}-${tier.min_quantity}`" class="inline-flex items-center rounded-full bg-card px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--teal-strong)]">{{ formatWholesaleTier(tier) }}</span>
@@ -125,7 +132,7 @@
           </div>
 
           <!-- 活动规则 -->
-          <div v-if="hasPromotionRules(product)" class="mb-[18px] rounded-md bg-[color:var(--gold-soft)] px-[15px] py-3">
+          <div v-if="!requiresLogin && hasPromotionRules(product)" class="mb-[18px] rounded-md bg-[color:var(--gold-soft)] px-[15px] py-3">
             <h4 class="mb-2 flex items-center gap-1.5 text-[13.5px] font-bold text-[color:var(--gold-strong)]"><Tag class="h-[15px] w-[15px]" /> {{ t('products.promotionRulesTitle') }}</h4>
             <ul class="grid gap-1">
               <li v-for="rule in getPromotionRules(product)" :key="rule.id" class="text-[13px] text-[color:var(--gold-strong)]">{{ formatPromotionRule(rule) }}</li>
@@ -254,7 +261,7 @@ import { computed, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   AlertCircle, ArrowLeft, ChevronRight, Link2, Lock, Minus, Package, Pencil, Plus,
-  RotateCw, ShoppingCart, Tag, TicketCheck, UserPlus, Zap,
+  RotateCw, ShoppingCart, Tag, TicketCheck, Zap,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { processHtmlForDisplay } from '../../utils/content'
@@ -283,7 +290,7 @@ const setupMobileBarObserver = () => {
 
 const {
   getLocalizedText, siteCurrency, formatPrice,
-  getFulfillmentTypeLabel, getPurchaseTypeLabel, getStockStatusLabel, getStockBadgeVariant,
+  getFulfillmentTypeLabel, getStockStatusLabel, getStockBadgeVariant,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,
   hasPromotionRules, getPromotionRules,

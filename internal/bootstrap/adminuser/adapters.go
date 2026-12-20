@@ -53,6 +53,10 @@ func (a adminUserDirectoryAdapter) GetByEmail(email string) (*userdomain.User, e
 	return a.users.GetByEmail(email)
 }
 
+func (a adminUserDirectoryAdapter) Create(user *userdomain.User) error {
+	return a.users.Create(user)
+}
+
 func (a adminUserDirectoryAdapter) Update(user *userdomain.User) error {
 	return a.users.Update(user)
 }

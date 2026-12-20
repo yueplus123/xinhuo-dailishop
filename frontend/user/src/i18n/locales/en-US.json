@@ -186,7 +186,8 @@
     "searchPlaceholder": "Search products",
     "promotionTag": "Promo",
     "wholesaleTag": "Wholesale",
-    "memberPriceTag": "VIP",
+    "memberPriceTag": "Exclusive",
+    "loginToViewPrice": "Sign in to view price",
     "saveAmount": "Save",
     "stockStatus": {
       "unlimited": "Unlimited stock",
@@ -349,7 +350,7 @@
     },
     "exclusivePrice": {
       "title": "My exclusive prices",
-      "hint": "These products have a fixed price set just for you; it applies at checkout when it is lower than the regular and member prices",
+      "hint": "These products have a fixed price set just for you; orders always settle at these prices",
       "unavailable": "Product is off the shelf or unavailable",
       "total": "{n} in total",
       "showAll": "Show all ({n})",

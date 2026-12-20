@@ -107,7 +107,12 @@
 
                 <!-- Price -->
                 <div class="mt-auto pt-1">
-                  <template v-if="selectedSku && hasSelectedSkuWholesalePrice">
+                  <template v-if="!userAuthStore.isAuthenticated">
+                    <span class="text-sm font-semibold text-muted-foreground">
+                      {{ t('products.loginToViewPrice') }}
+                    </span>
+                  </template>
+                  <template v-else-if="selectedSku && hasSelectedSkuWholesalePrice">
                     <span
                       class="text-lg md:text-xl font-bold"
                       :class="selectedSkuWholesaleFinalIsMember ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-400'"
@@ -657,7 +662,7 @@ const effectiveLimit = computed(() => {
   return limit
 })
 
-const purchaseType = computed(() => props.product?.purchase_type || 'member')
+const purchaseType = computed(() => 'member')
 const requiresLogin = computed(() => purchaseType.value === 'member' && !userAuthStore.isAuthenticated)
 const requiresSKUSelection = computed(() => activeSkus.value.length > 1 && !selectedSku.value)
 const stockBelowMinPurchase = computed(() => {

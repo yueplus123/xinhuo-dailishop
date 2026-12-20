@@ -186,7 +186,8 @@
     "searchPlaceholder": "搜尋商品名稱",
     "promotionTag": "活動價",
     "wholesaleTag": "批發價",
-    "memberPriceTag": "會員價",
+    "memberPriceTag": "專屬價",
+    "loginToViewPrice": "登入後查看價格",
     "saveAmount": "現省",
     "stockStatus": {
       "unlimited": "庫存不限",
@@ -349,7 +350,7 @@
     },
     "exclusivePrice": {
       "title": "我的專屬價",
-      "hint": "以下商品為你單獨設定了一口價，下單時若該價格低於原價與會員價，則按此價格結算",
+      "hint": "以下商品為你單獨設定了一口價，下單時一律按此價格結算",
       "unavailable": "商品已下架或不可用",
       "total": "共 {n} 筆",
       "showAll": "查看全部（{n}）",
@@ -1215,7 +1216,7 @@
     "couponPlaceholder": "輸入優惠券代碼（可選）",
     "modeTitle": "購買方式",
     "guestPurchase": "遊客購買",
-    "memberPurchase": "登入會員購買",
+    "memberPurchase": "登入帳號購買",
     "guestEmailPlaceholder": "信箱（用於查詢訂單）",
     "guestPasswordPlaceholder": "訂單密碼",
     "guestInstructions": {

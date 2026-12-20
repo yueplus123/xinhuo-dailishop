@@ -83,15 +83,8 @@ func (h *UserVerifyHandler) SendUserVerifyCode(c *gin.Context) {
 	}
 
 	if purpose == constants.VerifyPurposeRegister {
-		registrationEnabled, err := h.settings.GetRegistrationEnabled(true)
-		if err != nil {
-			ginutil.RespondError(c, response.CodeInternal, "error.send_verify_code_failed", err)
-			return
-		}
-		if !registrationEnabled {
-			ginutil.RespondError(c, response.CodeForbidden, "error.registration_disabled", nil)
-			return
-		}
+		ginutil.RespondError(c, response.CodeForbidden, "error.registration_disabled", nil)
+		return
 	}
 
 	captchaScene := ""

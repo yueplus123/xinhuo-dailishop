@@ -76,54 +76,10 @@
           <section v-if="!userAuthStore.isAuthenticated" :class="panel">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <h2 :class="panelTitle">{{ t('checkout.modeTitle') }}</h2>
-              <div class="flex rounded-full bg-secondary p-1 text-sm font-semibold">
-                <button
-                  type="button"
-                  class="h-9 rounded-full px-4 transition-colors"
-                  :class="checkoutMode === 'guest' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground'"
-                  :aria-pressed="checkoutMode === 'guest'"
-                  @click="checkoutMode = 'guest'"
-                >
-                  {{ t('checkout.guestPurchase') }}
-                </button>
-                <router-link to="/auth/login" class="flex h-9 items-center rounded-full px-4 text-muted-foreground transition-colors hover:text-foreground">
-                  {{ t('checkout.memberPurchase') }}
-                </router-link>
-              </div>
+              <Button as-child size="sm" class="rounded-full">
+                <router-link to="/auth/login">{{ t('checkout.memberPurchase') }}</router-link>
+              </Button>
             </div>
-
-            <template v-if="checkoutMode === 'guest'">
-              <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-                <Input v-model="guestEmail" type="email" class="h-11 rounded-xl" :placeholder="t('checkout.guestEmailPlaceholder')" />
-                <Input v-model="guestPassword" type="password" class="h-11 rounded-xl" :placeholder="t('checkout.guestPasswordPlaceholder')" />
-              </div>
-              <p v-if="guestEmail && !guestEmailValid" class="mt-2 text-xs text-destructive">{{ t('error.email_invalid') }}</p>
-
-              <div v-if="guestCaptchaEnabled" class="mt-4 space-y-2">
-                <p class="text-[13px] font-semibold text-muted-foreground">{{ t('auth.common.captchaLabel') }}</p>
-              <ImageCaptcha
-                v-if="captchaProvider === 'image'"
-                ref="guestImageCaptchaRef"
-                v-model="guestCaptchaPayload"
-                :disabled="submitting"
-                @config-stale="handleGuestCaptchaConfigStale"
-              />
-              <TurnstileCaptcha
-                v-else-if="captchaProvider === 'turnstile'"
-                ref="guestTurnstileRef"
-                v-model="guestTurnstileToken"
-                :site-key="guestTurnstileSiteKey"
-              />
-              </div>
-
-              <div class="mt-4 rounded-2xl bg-secondary/60 px-4 py-3 text-[13px] text-muted-foreground">
-                <p class="font-semibold text-foreground">{{ t('checkout.guestInstructions.title') }}</p>
-                <ul class="mt-1.5 list-disc space-y-1 pl-5">
-                  <li>{{ t('checkout.guestInstructions.email') }}</li>
-                  <li>{{ t('checkout.guestInstructions.password') }}</li>
-                </ul>
-              </div>
-            </template>
           </section>
 
           <section v-if="!isResellerTenant" :class="panel">
@@ -260,8 +216,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { pageAlertVariant, pageAlertToneClass } from '../utils/alerts'
-import ImageCaptcha from '../components/captcha/ImageCaptcha.vue'
-import TurnstileCaptcha from '../components/captcha/TurnstileCaptcha.vue'
 import CheckoutManualForm from '../components/checkout/CheckoutManualForm.vue'
 import EmptyState from '../components/EmptyState.vue'
 import SmartImage from '../components/SmartImage.vue'
@@ -284,9 +238,6 @@ const {
   checkoutItemCurrency, checkoutItemPriceParts, checkoutItemOriginalPriceParts, checkoutItemHasPriceDiscount,
   manualFormProducts, manualFormData, submitAttempted, getManualFieldLabel, getManualFieldPlaceholder, manualFieldError,
   couponCode, isResellerTenant,
-  checkoutMode, guestEmail, guestPassword, guestEmailValid,
-  guestCaptchaEnabled, captchaProvider, guestCaptchaPayload, guestTurnstileToken, guestTurnstileSiteKey,
-  guestImageCaptchaRef, guestTurnstileRef, handleGuestCaptchaConfigStale,
   previewCurrency, previewOriginal, previewCoupon, previewPromotion, previewWholesale, previewMemberDiscount, previewTotal,
   previewLoading, couponRefreshing, previewStatusText, hasPositiveAmount, formatDiscountPrice, checkoutAlert,
   showBalanceOption, walletLoading, walletBalance, useBalance, walletOnlyPayment,
@@ -296,8 +247,4 @@ const {
   submitting, canSubmit, handleSubmit,
 } = useCheckout()
 
-// 这两个引用仅通过模板字符串 ref 绑定（刷新/重置逻辑在 composable 内），
-// vue-tsc 不将字符串模板 ref 计为使用，这里显式标记避免 noUnusedLocals 误报。
-void guestImageCaptchaRef
-void guestTurnstileRef
 </script>

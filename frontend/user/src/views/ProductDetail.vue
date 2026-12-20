@@ -50,11 +50,6 @@
             </p>
 
             <div class="mt-4 flex flex-wrap items-center gap-1.5">
-              <Badge :variant="product.purchase_type === 'guest' ? 'warning' : 'success'">
-                <UserPlus v-if="product.purchase_type === 'guest'" class="h-3 w-3" />
-                <Lock v-else class="h-3 w-3" />
-                {{ getPurchaseTypeLabel(product.purchase_type) }}
-              </Badge>
               <Badge :variant="product.fulfillment_type === 'auto' ? 'info' : 'neutral'">
                 <Zap v-if="product.fulfillment_type === 'auto'" class="h-3 w-3" />
                 <Clock v-else class="h-3 w-3" aria-hidden="true" />
@@ -66,8 +61,18 @@
               <Badge v-for="(tag, index) in product.tags || []" :key="index" variant="neutral">{{ tag }}</Badge>
             </div>
 
-            <!-- 价格：数字大、币种小；有优惠时原价划线跟在后面，下面一行说明省了多少 -->
-            <div class="mt-6" :class="price.tone">
+            <!-- 价格：未登录隐藏价格，登录后按专属价/原价展示 -->
+            <div v-if="requiresLogin" class="mt-6">
+              <button
+                type="button"
+                class="inline-flex items-center gap-2 rounded-full border border-border bg-secondary px-4 py-2 text-sm font-semibold text-foreground transition-colors hover:bg-foreground hover:text-background"
+                @click="goLogin"
+              >
+                <Lock class="h-4 w-4" />
+                {{ t('products.loginToViewPrice') }}
+              </button>
+            </div>
+            <div v-else class="mt-6" :class="price.tone">
               <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span class="text-[40px] font-bold leading-none tracking-tight tabular-nums" :class="!price.tone && 'text-foreground'">
                   {{ formatPrice(price.final, '') }}<span class="ml-1.5 text-sm font-medium text-muted-foreground">{{ siteCurrency }}</span>
@@ -83,7 +88,7 @@
             </div>
 
             <!-- 批发价规则展示 -->
-            <div v-if="selectedSkuWholesaleRules.length" class="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/50 px-4 py-3 dark:border-emerald-800/50 dark:bg-emerald-950/20">
+            <div v-if="!requiresLogin && selectedSkuWholesaleRules.length" class="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/50 px-4 py-3 dark:border-emerald-800/50 dark:bg-emerald-950/20">
               <h2 class="mb-2 flex items-center gap-1.5 text-sm font-bold text-emerald-700 dark:text-emerald-300">
                 {{ t('products.wholesaleRulesTitle') }}
               </h2>
@@ -95,7 +100,7 @@
             </div>
 
             <!-- 活动规则展示 -->
-            <div v-if="hasPromotionRules(product)" class="mt-5 rounded-2xl border border-orange-200 dark:border-orange-800/50 bg-orange-50/50 dark:bg-orange-950/20 px-4 py-3">
+            <div v-if="!requiresLogin && hasPromotionRules(product)" class="mt-5 rounded-2xl border border-orange-200 dark:border-orange-800/50 bg-orange-50/50 dark:bg-orange-950/20 px-4 py-3">
               <h2 class="mb-2 text-sm font-bold text-orange-700 dark:text-orange-300 flex items-center gap-1.5">
                 <Tag class="w-4 h-4" />
                 {{ t('products.promotionRulesTitle') }}
@@ -280,7 +285,7 @@
 <script setup lang="ts">
 import { computed, ref, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, Clock, Link2, Lock, Minus, Plus, RotateCw, ShoppingCart, Tag, UserPlus, Zap } from 'lucide-vue-next'
+import { ArrowLeft, Clock, Link2, Lock, Minus, Plus, RotateCw, ShoppingCart, Tag, Zap } from 'lucide-vue-next'
 import { getImageUrl } from '../utils/image'
 import { processHtmlForDisplay } from '../utils/content'
 import { useProductDetail } from '../composables/useProductDetail'
@@ -318,7 +323,7 @@ const setupMobileBarObserver = () => {
 // 全部业务逻辑由 useProductDetail 提供（与 vault 模板共用，保证功能一致）
 const {
   getLocalizedText, siteCurrency, formatPrice,
-  getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockBadgeVariant, getStockStatusLabel,
+  getFulfillmentTypeLabel, getStockBadgeVariant, getStockStatusLabel,
   hasPromotionPrice, getPromotionPriceAmount, getPromotionSaveAmount,
   hasSkuPromotionPrice, getSkuPromotionSaveAmount,
   hasPromotionRules, getPromotionRules,

@@ -23,20 +23,6 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <Badge :variant="emailVerifiedVariant" size="sm">{{ emailVerifiedLabel }}</Badge>
-            <span
-              v-if="userProfileStore.currentLevel"
-              class="inline-flex h-6 items-center gap-1.5 rounded-[7px] border bg-background px-2.5 text-xs font-semibold text-foreground"
-            >
-              <img
-                v-if="isImagePath(userProfileStore.currentLevel?.icon)"
-                :src="getImageUrl(userProfileStore.currentLevel!.icon)"
-                class="h-3.5 w-3.5 object-contain"
-                alt=""
-              />
-              <span v-else-if="userProfileStore.currentLevel?.icon">{{ userProfileStore.currentLevel.icon }}</span>
-              <Crown v-else class="h-3.5 w-3.5" />
-              {{ levelName(userProfileStore.currentLevel) }}
-            </span>
           </div>
         </div>
       </header>
@@ -90,7 +76,7 @@
 
           <template v-if="currentSection === 'overview'">
             <!-- 核心指标卡 -->
-            <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+            <div class="grid grid-cols-2 gap-3.5">
               <StatCard
                 :label="t('personalCenter.tabs.orders')"
                 :value="userProfileStore.loadingOrders ? '—' : userProfileStore.ordersTotal"
@@ -98,20 +84,6 @@
                 tone="info"
                 mono
               />
-              <StatCard :label="t('personalCenter.memberLevel.currentLevel')" :icon="Crown" tone="accent">
-                <template #value>
-                  <span class="flex items-center gap-1.5">
-                    <img
-                      v-if="isImagePath(userProfileStore.currentLevel?.icon)"
-                      :src="getImageUrl(userProfileStore.currentLevel!.icon)"
-                      class="h-5 w-5 shrink-0 object-contain"
-                      alt=""
-                    />
-                    <span class="truncate">{{ levelName(userProfileStore.currentLevel) }}</span>
-                  </span>
-                </template>
-              </StatCard>
-              <StatCard :label="t('personalCenter.memberLevel.discountRate')" :value="discountText" :icon="Percent" tone="warning" />
               <StatCard
                 :label="t('personalCenter.overview.accountLabel')"
                 :icon="ShieldCheck"
@@ -121,92 +93,6 @@
                   <Badge :variant="emailVerifiedVariant" size="sm">{{ emailVerifiedLabel }}</Badge>
                 </template>
               </StatCard>
-            </div>
-
-            <!-- 会员等级与升级进度 -->
-            <div v-if="userProfileStore.memberLevels.length > 0" class="atelier-card rounded-[16px] bg-card p-5 md:p-6">
-              <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div class="flex items-center gap-3.5">
-                  <div class="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] border bg-background text-xl">
-                    <img
-                      v-if="isImagePath(userProfileStore.currentLevel?.icon)"
-                      :src="getImageUrl(userProfileStore.currentLevel!.icon)"
-                      class="h-7 w-7 object-contain"
-                      alt=""
-                    />
-                    <span v-else>{{ userProfileStore.currentLevel?.icon || '👤' }}</span>
-                  </div>
-                  <div class="min-w-0">
-                    <p class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.memberLevel.currentLevel') }}</p>
-                    <p class="mt-0.5 truncate text-base font-bold">{{ levelName(userProfileStore.currentLevel) }}</p>
-                  </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <Badge variant="accent" class="rounded-full px-3 py-1">
-                    {{ t('personalCenter.memberLevel.discountRate') }}
-                    {{ userProfileStore.currentLevel && userProfileStore.currentLevel.discount_rate < 100
-                      ? t('personalCenter.memberLevel.discountOff', { n: userProfileStore.currentLevel.discount_rate / 10 })
-                      : t('personalCenter.memberLevel.noDiscount') }}
-                  </Badge>
-                  <Badge v-if="!userProfileStore.nextLevel && userProfileStore.currentLevel" variant="success" class="rounded-full px-3 py-1">
-                    {{ t('personalCenter.memberLevel.highestLevel') }}
-                  </Badge>
-                </div>
-              </div>
-
-              <div v-if="userProfileStore.nextLevel" class="mt-5 rounded-[16px] border bg-background p-4">
-                <div class="flex items-center gap-3">
-                  <div class="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border bg-card text-base opacity-70">
-                    <img
-                      v-if="isImagePath(userProfileStore.nextLevel.icon)"
-                      :src="getImageUrl(userProfileStore.nextLevel.icon)"
-                      class="h-5 w-5 object-contain"
-                      alt=""
-                    />
-                    <span v-else>{{ userProfileStore.nextLevel.icon || '⭐' }}</span>
-                  </div>
-                  <div class="min-w-0">
-                    <p class="text-xs text-muted-foreground">{{ t('personalCenter.memberLevel.nextLevel') }}</p>
-                    <div class="mt-0.5 flex items-center gap-2">
-                      <span class="truncate text-sm font-bold text-foreground">{{ levelName(userProfileStore.nextLevel) }}</span>
-                      <span v-if="userProfileStore.nextLevel.discount_rate < 100" class="shrink-0 text-xs font-semibold text-success">
-                        {{ t('personalCenter.memberLevel.discountOff', { n: userProfileStore.nextLevel.discount_rate / 10 }) }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div v-if="userProfileStore.upgradeProgress" class="mt-4 space-y-3">
-                  <div v-if="userProfileStore.upgradeProgress.rechargePercent !== null">
-                    <div class="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-                      <span>{{ t('personalCenter.memberLevel.rechargeProgress') }}</span>
-                      <span class="font-mono tabular-nums">
-                        {{ userProfileStore.upgradeProgress.recharged.toFixed(2) }} / {{ userProfileStore.upgradeProgress.rechargeThreshold.toFixed(2) }}
-                      </span>
-                    </div>
-                    <div class="relative h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                      <div
-                        class="absolute inset-y-0 left-0 rounded-full bg-primary transition-all duration-700"
-                        :style="{ width: userProfileStore.upgradeProgress.rechargePercent + '%' }"
-                      ></div>
-                    </div>
-                  </div>
-                  <div v-if="userProfileStore.upgradeProgress.spendPercent !== null">
-                    <div class="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-                      <span>{{ t('personalCenter.memberLevel.spendProgress') }}</span>
-                      <span class="font-mono tabular-nums">
-                        {{ userProfileStore.upgradeProgress.spent.toFixed(2) }} / {{ userProfileStore.upgradeProgress.spendThreshold.toFixed(2) }}
-                      </span>
-                    </div>
-                    <div class="relative h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                      <div
-                        class="absolute inset-y-0 left-0 rounded-full bg-primary transition-all duration-700"
-                        :style="{ width: userProfileStore.upgradeProgress.spendPercent + '%' }"
-                      ></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </div>
 
             <!-- 我的专属价 -->
@@ -312,8 +198,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { BadgePercent, ChevronRight, Crown, Percent, ShieldCheck, ShoppingBag } from 'lucide-vue-next'
-import { getImageUrl } from '../../utils/image'
+import { BadgePercent, ChevronRight, ShieldCheck, ShoppingBag } from 'lucide-vue-next'
 import { pageAlertVariant, pageAlertToneClass } from '../../utils/alerts'
 import StatCard from '../../components/shared/StatCard.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -337,7 +222,7 @@ const props = withDefaults(defineProps<{ section?: PersonalSection }>(), {
 const {
   userProfileStore, canAccessResellerConsole, visibleSectionItems, currentSection, globalAlert,
   displayInitial, switchSection, statusLabel, statusVariant, formatMoney, formatDate,
-  emailVerifiedLabel, emailVerifiedVariant, discountText, isImagePath, levelName, exclusivePriceItems,
+  emailVerifiedLabel, emailVerifiedVariant, exclusivePriceItems,
   visibleExclusivePriceItems, hasMoreExclusivePrices, exclusivePriceExpanded, toggleExclusivePrices,
 } = usePersonalCenter(() => props.section)
 </script>

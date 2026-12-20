@@ -186,7 +186,8 @@
     "searchPlaceholder": "搜索商品名称",
     "promotionTag": "活动价",
     "wholesaleTag": "批发价",
-    "memberPriceTag": "会员价",
+    "memberPriceTag": "专属价",
+    "loginToViewPrice": "登录后查看价格",
     "saveAmount": "立省",
     "stockStatus": {
       "unlimited": "库存不限",
@@ -297,7 +298,7 @@
     },
     "exclusivePrice": {
       "title": "我的专属价",
-      "hint": "以下商品为你单独设置了一口价，下单时若该价格低于原价与会员价，则按此价格结算",
+      "hint": "以下商品为你单独设置了一口价，下单时一律按此价格结算",
       "unavailable": "商品已下架或不可用",
       "total": "共 {n} 条",
       "showAll": "查看全部（{n}）",
@@ -1163,7 +1164,7 @@
     "couponPlaceholder": "输入优惠券代码（可选）",
     "modeTitle": "购买方式",
     "guestPurchase": "游客购买",
-    "memberPurchase": "登录会员购买",
+    "memberPurchase": "登录账号购买",
     "guestEmailPlaceholder": "邮箱（用于查询订单）",
     "guestPasswordPlaceholder": "订单密码",
     "guestInstructions": {

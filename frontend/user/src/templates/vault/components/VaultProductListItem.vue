@@ -30,10 +30,6 @@
           <component :is="product.fulfillment_type === 'auto' ? Zap : Pencil" class="h-3 w-3" />
           {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
         </span>
-        <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="product.purchase_type === 'guest' ? 'bg-[color:var(--gold-soft)] text-[color:var(--gold-strong)]' : 'bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]'">
-          <component :is="product.purchase_type === 'guest' ? UserPlus : Lock" class="h-3 w-3" />
-          {{ getPurchaseTypeLabel(product.purchase_type) }}
-        </span>
         <span v-if="priceSignal" class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold" :class="priceSignal.tone">{{ priceSignal.label }}</span>
         <template v-if="!soldOut && product.tags && product.tags.length">
           <span v-for="(tag, i) in product.tags.slice(0, 2)" :key="i" class="inline-flex max-w-[120px] items-center truncate rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{{ tag }}</span>
@@ -44,15 +40,18 @@
     <!-- Price + actions -->
     <div class="flex flex-none items-center gap-2 sm:gap-3">
       <div class="text-right">
-        <template v-if="exclusivePrice !== null">
-          <span class="block text-sm font-extrabold tabular-nums text-[color:var(--gold-strong)] sm:text-base">{{ formatPrice(exclusivePrice, siteCurrency) }}</span>
-          <span class="block text-[11px] font-semibold text-muted-foreground line-through">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
+        <template v-if="userAuthStore.isAuthenticated">
+          <template v-if="exclusivePrice !== null">
+            <span class="block text-sm font-extrabold tabular-nums text-[color:var(--gold-strong)] sm:text-base">{{ formatPrice(exclusivePrice, siteCurrency) }}</span>
+            <span v-if="Number(exclusivePrice) < Number(product.price_amount || 0)" class="block text-[11px] font-semibold text-muted-foreground line-through">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
+          </template>
+          <template v-else-if="promo">
+            <span class="block text-sm font-extrabold tabular-nums text-primary sm:text-base">{{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}</span>
+            <span class="block text-[11px] font-semibold text-muted-foreground line-through">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
+          </template>
+          <span v-else class="block text-sm font-extrabold tabular-nums text-foreground sm:text-base">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
         </template>
-        <template v-else-if="promo">
-          <span class="block text-sm font-extrabold tabular-nums text-primary sm:text-base">{{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}</span>
-          <span class="block text-[11px] font-semibold text-muted-foreground line-through">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
-        </template>
-        <span v-else class="block text-sm font-extrabold tabular-nums text-foreground sm:text-base">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
+        <span v-else class="block whitespace-nowrap text-xs font-semibold text-muted-foreground">{{ t('products.loginToViewPrice') }}</span>
       </div>
       <button
         v-if="!soldOut"
@@ -71,18 +70,20 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlarmClock, ChevronRight, Lock, Package, Pencil, ShoppingCart, UserPlus, XCircle, Zap } from 'lucide-vue-next'
+import { AlarmClock, ChevronRight, Package, Pencil, ShoppingCart, XCircle, Zap } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl } from '../../../utils/image'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
+import { useUserAuthStore } from '../../../stores/userAuth'
 
 const props = withDefaults(defineProps<{ product: any; index?: number }>(), { index: 0 })
 
 defineEmits<{ quickBuy: [product: any] }>()
 
 const { t } = useI18n()
+const userAuthStore = useUserAuthStore()
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
-  getStockStatusLabel, getPurchaseTypeLabel, getFulfillmentTypeLabel,
+  getStockStatusLabel, getFulfillmentTypeLabel,
   isSoldOut, hasPromotionPrice, getPromotionPriceAmount, hasWholesalePrices, hasPromotionRules, getCardExclusivePrice,
 } = useProductLabels()
 

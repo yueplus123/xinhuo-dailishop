@@ -75,22 +75,18 @@ func (s *Service) LoadUserPriceBook(userID uint) (UserPriceBook, error) {
 	return book, nil
 }
 
-// Resolve 在快照里取专属价，优先级 SKU 级 > 商品级，且必须低于 base。
-// SKU 级那行的价格高于 base 时不再回退商品级；无效价（≤0）的行在 LoadUserPriceBook
-// 里已被过滤，因此不会进入快照。
+// Resolve 在快照里取专属价，优先级 SKU 级 > 商品级。
+// 无论专属价高于、等于还是低于 base，只要设置了有效专属价（>0）即按专属价结算。
 func (b UserPriceBook) Resolve(productID, skuID uint, base decimal.Decimal) (decimal.Decimal, bool) {
 	if len(b) == 0 {
 		return base, false
 	}
 	if skuID > 0 {
 		if price, ok := b[userPriceKey(productID, skuID)]; ok {
-			if price.LessThan(base) {
-				return price, true
-			}
-			return base, false
+			return price, true
 		}
 	}
-	if price, ok := b[userPriceKey(productID, 0)]; ok && price.LessThan(base) {
+	if price, ok := b[userPriceKey(productID, 0)]; ok {
 		return price, true
 	}
 	return base, false

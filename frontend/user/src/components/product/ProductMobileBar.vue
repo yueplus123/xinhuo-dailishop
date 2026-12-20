@@ -11,7 +11,10 @@
       <div class="flex items-center gap-3 px-4 py-3">
         <!-- Price -->
         <div class="flex-1 min-w-0">
-          <span v-if="showMemberPrice" class="theme-price-sm text-amber-600 dark:text-amber-300 truncate block">
+          <span v-if="requiresLogin" class="text-sm font-semibold text-muted-foreground truncate block">
+            {{ t('products.loginToViewPrice') }}
+          </span>
+          <span v-else-if="showMemberPrice" class="theme-price-sm text-amber-600 dark:text-amber-300 truncate block">
             {{ memberPriceDisplay }}
           </span>
           <span v-else-if="showSkuPromotionPrice" class="theme-price-sm text-rose-600 dark:text-rose-300 truncate block">

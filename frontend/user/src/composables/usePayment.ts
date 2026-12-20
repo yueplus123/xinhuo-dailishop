@@ -127,7 +127,7 @@ export function usePayment() {
   const hasGuestAuth = computed(() => Boolean(guestAuth.value.email && guestAuth.value.order_password))
   const showGuestAuthForm = computed(() => isGuest.value && (!hasGuestAuth.value || guestAuthError.value))
   const walletOnlyPayment = computed(() => !!appStore.config?.wallet_only_payment)
-  const showBalanceOption = computed(() => !isGuest.value)
+  const showBalanceOption = computed(() => false)
 
   const filterChannelsByOrder = (list: any[]) => {
     if (!Array.isArray(list)) return []

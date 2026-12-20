@@ -165,25 +165,8 @@ func (h *PublicHandler) decoratePublicProduct(product *productdomain.Product, pr
 		}
 	}
 
-	// 附加会员等级价格
-	var memberLevelID uint
-	if len(userMemberLevelID) > 0 {
-		memberLevelID = userMemberLevelID[0]
-	}
-	if h.memberLevels != nil {
-		levelPrices, _ := h.memberLevels.GetLevelPricesByProduct(product.ID)
-		if len(levelPrices) > 0 {
-			views := make([]productpresenter.MemberLevelPrice, 0, len(levelPrices))
-			for _, lp := range levelPrices {
-				views = append(views, productpresenter.MemberLevelPrice{
-					MemberLevelID: lp.MemberLevelID,
-					SKUID:         lp.SKUID,
-					PriceAmount:   lp.PriceAmount,
-				})
-			}
-			item.MemberPrices = views
-		}
-	}
+	// 会员等级模式已取消，公开商品不再返回会员等级价。
+	_ = userMemberLevelID
 
 	// 构建 SKU 列表并为每个 active SKU 计算促销价
 	skuViews := make([]publicSKUView, 0, len(item.Product.SKUs))
@@ -192,15 +175,6 @@ func (h *PublicHandler) decoratePublicProduct(product *productdomain.Product, pr
 
 	for _, sku := range item.Product.SKUs {
 		sv := publicSKUView{ProductSKU: sku}
-
-		// 计算当前用户的会员价
-		if memberLevelID > 0 && h.memberLevels != nil && sku.IsActive {
-			memberPrice, _ := h.memberLevels.ResolveMemberPrice(memberLevelID, product.ID, sku.ID, sku.PriceAmount.Decimal)
-			if memberPrice.LessThan(sku.PriceAmount.Decimal) {
-				mp := money.FromDecimal(memberPrice)
-				sv.MemberPriceAmount = &mp
-			}
-		}
 
 		if promotions != nil && sku.IsActive {
 			priceCarrier := *product

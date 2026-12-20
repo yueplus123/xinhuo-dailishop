@@ -472,6 +472,15 @@ export const adminAPI = {
   updatePaymentChannel: (id: number, data: Partial<AdminPaymentChannel>) => api.put(`/admin/payment-channels/${id}`, data),
   deletePaymentChannel: (id: number) => api.delete(`/admin/payment-channels/${id}`),
   getUsers: (params?: Record<string, unknown>) => api.get('/admin/users', { params }),
+  createUser: (data: {
+    email: string
+    password: string
+    nickname?: string
+    locale?: string
+    status?: string
+    email_verified?: boolean
+    admin_note?: string
+  }) => api.post('/admin/users', data),
   getUserLoginLogs: (params?: Record<string, unknown>) => api.get('/admin/user-login-logs', { params }),
   getUser: (id: number) => api.get(`/admin/users/${id}`),
   getUserWallet: (id: number) => api.get(`/admin/users/${id}/wallet`),

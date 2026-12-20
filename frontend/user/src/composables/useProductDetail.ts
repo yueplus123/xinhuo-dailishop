@@ -117,9 +117,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
   })
 
   const hasMemberPrice = computed(() => {
-    if (!selectedSkuMemberPrice.value) return false
-    const basePrice = Number(selectedSku.value?.price_amount || 0)
-    return selectedSkuMemberPrice.value < basePrice
+    return selectedSkuMemberPrice.value !== null && selectedSkuMemberPrice.value > 0
   })
 
   const selectedSkuWholesaleRules = computed(() => {
@@ -308,7 +306,7 @@ export function useProductDetail(options: { onLoaded?: () => void } = {}) {
     }
   }
 
-  const purchaseType = computed(() => product.value?.purchase_type || 'member')
+  const purchaseType = computed(() => 'member')
   const requiresLogin = computed(() => purchaseType.value === 'member' && !userAuthStore.isAuthenticated)
   const requiresSKUSelection = computed(() => activeSkus.value.length > 1 && !selectedSku.value)
   const stockBelowMinPurchase = computed(() => {

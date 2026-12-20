@@ -3,10 +3,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
-import type { AdminUser, AdminMemberLevel } from '@/api/types'
+import type { AdminUser } from '@/api/types'
 import IdCell from '@/components/IdCell.vue'
 import { userStatusClass, userStatusLabel } from '@/utils/status'
-import { formatDate, formatMoney, getLocalizedText, toRFC3339 } from '@/utils/format'
+import { formatDate, formatMoney, toRFC3339 } from '@/utils/format'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -19,6 +19,7 @@ import ListPagination from '@/components/ListPagination.vue'
 import { useListRefresh, type ListFetchOptions } from '@/composables/useListRefresh'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { confirmAction } from '@/utils/confirm'
+import { notifySuccess } from '@/utils/notify'
 import { useFormValidation, rules } from '@/composables/useFormValidation'
 import { ArrowDown, ArrowUp, ChevronsUpDown } from 'lucide-vue-next'
 
@@ -71,6 +72,7 @@ const submitting = ref(false)
 const error = ref('')
 const editingId = ref<number | null>(null)
 const siteCurrency = ref('CNY')
+const siteBaseUrl = ref('')
 const form = reactive({
   email: '',
   nickname: '',
@@ -118,32 +120,53 @@ const fetchSiteCurrency = async () => {
     const data = response.data?.data as Record<string, unknown>
     const raw = String(data?.currency || 'CNY').trim().toUpperCase()
     siteCurrency.value = /^[A-Z]{3}$/.test(raw) ? raw : 'CNY'
+    const brand = data?.brand as Record<string, unknown> | undefined
+    siteBaseUrl.value = String(brand?.site_url || '').trim().replace(/\/+$/, '')
   } catch {
     siteCurrency.value = 'CNY'
+    siteBaseUrl.value = ''
   }
 }
 
-const memberLevelsMap = ref<Map<number, AdminMemberLevel>>(new Map())
-
-const fetchMemberLevels = async () => {
+const copyTextToClipboard = async (text: string): Promise<boolean> => {
   try {
-    const response = await adminAPI.getMemberLevels({ page: 1, page_size: 100 })
-    const list = response.data.data || []
-    const map = new Map<number, AdminMemberLevel>()
-    list.forEach((l: AdminMemberLevel) => map.set(l.id, l))
-    memberLevelsMap.value = map
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
   } catch {
-    // ignore
+    // fallback below
+  }
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    return ok
+  } catch {
+    return false
   }
 }
 
-const getMemberLevelLabel = (user: AdminUser) => {
-  const levelId = Number(user.member_level_id || 0)
-  if (!levelId) return '-'
-  const level = memberLevelsMap.value.get(levelId)
-  if (!level) return `#${levelId}`
-  const icon = level.icon ? level.icon + ' ' : ''
-  return icon + getLocalizedText(level.name)
+const buildLoginShareText = (email: string, password: string) => {
+  const base = siteBaseUrl.value || window.location.origin
+  const loginUrl = `${base}/auth/login`
+  return `${t('admin.users.copyTemplate.loginUrl', { url: loginUrl })}\n${t('admin.users.copyTemplate.email', { email })}\n${t('admin.users.copyTemplate.password', { password })}`
+}
+
+const isCreating = computed(() => editingId.value === null)
+
+const generateRandomPassword = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+  let pwd = ''
+  for (let i = 0; i < 12; i += 1) {
+    pwd += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  form.password = pwd
 }
 
 const handleSearch = () => {
@@ -168,6 +191,7 @@ const resetFilters = () => {
 
 // router-link 的 :to 走 vue-router，base 前缀由 router 自己带上，这里不能再拼
 const userDetailLink = (userId: number) => `/users/${userId}`
+const userPricesLink = (userId: number) => `/user-prices?user_id=${userId}`
 
 const allSelected = computed(() => {
   if (users.value.length === 0) return false
@@ -214,6 +238,20 @@ const changePageSize = (size: number) => {
   fetchUsers(1)
 }
 
+const openCreateModal = () => {
+  editingId.value = null
+  form.email = ''
+  form.nickname = ''
+  form.password = ''
+  form.locale = 'zh-CN'
+  form.email_verified = 'verified'
+  form.status = 'active'
+  form.admin_note = ''
+  error.value = ''
+  clearErrors()
+  showModal.value = true
+}
+
 const openEditModal = (user: AdminUser) => {
   editingId.value = user.id
   form.email = user.email || ''
@@ -235,7 +273,47 @@ const closeModal = () => {
   clearErrors()
 }
 
-const handleSubmit = async () => {
+const handleSubmit = async (copyAfterSave = false) => {
+  error.value = ''
+  if (isCreating.value) {
+    if (!validate({ email: form.email, nickname: form.nickname || 'agent' } as Record<string, unknown>)) return
+    const pwd = form.password.trim()
+    if (!pwd) {
+      error.value = t('admin.users.errors.passwordRequired')
+      return
+    }
+    if (pwd.length < 6) {
+      error.value = t('admin.users.errors.passwordMinLength')
+      return
+    }
+    const email = form.email.trim()
+    submitting.value = true
+    try {
+      await adminAPI.createUser({
+        email,
+        nickname: form.nickname.trim() || undefined,
+        password: pwd,
+        locale: form.locale,
+        email_verified: form.email_verified === 'verified',
+        status: form.status,
+        admin_note: form.admin_note.trim() || undefined,
+      })
+      if (copyAfterSave) {
+        const copied = await copyTextToClipboard(buildLoginShareText(email, pwd))
+        if (copied) {
+          notifySuccess(t('admin.users.actions.saveAndCopySuccess'))
+        }
+      }
+      closeModal()
+      fetchUsers(1)
+    } catch (err: any) {
+      error.value = err?.response?.data?.msg || err?.response?.data?.message || err?.message || t('admin.users.errors.createFailed')
+    } finally {
+      submitting.value = false
+    }
+    return
+  }
+
   if (!editingId.value) return
   if (!validate({ email: form.email, nickname: form.nickname } as Record<string, unknown>)) return
   submitting.value = true
@@ -274,7 +352,6 @@ const formatLocale = (raw?: string) => {
 onMounted(() => {
   fetchSiteCurrency()
   fetchUsers()
-  fetchMemberLevels()
 })
 </script>
 
@@ -282,6 +359,9 @@ onMounted(() => {
   <div class="space-y-6">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <h1 class="text-2xl font-semibold">{{ t('admin.users.title') }}</h1>
+      <Button size="sm" class="w-full sm:w-auto" @click="openCreateModal">
+        {{ t('admin.users.actions.create') }}
+      </Button>
     </div>
 
     <div class="rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -375,7 +455,6 @@ onMounted(() => {
                 <ChevronsUpDown v-else class="h-3.5 w-3.5 opacity-40" />
               </button>
             </TableHead>
-            <TableHead class="px-6 py-3 min-w-[140px]">{{ t('admin.users.table.memberLevel') }}</TableHead>
             <TableHead
               class="px-6 py-3"
               :aria-sort="sort.by === 'created_at' ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'"
@@ -412,12 +491,12 @@ onMounted(() => {
         </TableHeader>
         <TableBody class="divide-y divide-border">
           <TableRow v-if="loading">
-            <TableCell :colspan="12" class="p-0">
+            <TableCell :colspan="11" class="p-0">
               <TableSkeleton :columns="10" :rows="5" />
             </TableCell>
           </TableRow>
           <TableRow v-else-if="users.length === 0">
-            <TableCell colspan="12" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.users.empty') }}</TableCell>
+            <TableCell colspan="11" class="px-6 py-8 text-center text-muted-foreground">{{ t('admin.users.empty') }}</TableCell>
           </TableRow>
           <TableRow v-for="user in users" :key="user.id" class="hover:bg-muted/30">
             <TableCell class="px-6 py-4">
@@ -435,12 +514,14 @@ onMounted(() => {
             </TableCell>
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ formatLocale(user.locale) }}</TableCell>
             <TableCell class="px-6 py-4 text-xs font-mono text-foreground">{{ formatMoney(user.wallet_balance, siteCurrency) }}</TableCell>
-            <TableCell class="min-w-[140px] px-6 py-4 text-xs text-foreground break-words">{{ getMemberLevelLabel(user) }}</TableCell>
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ formatDate(user.created_at) }}</TableCell>
             <TableCell class="px-6 py-4 text-xs text-muted-foreground">{{ formatDate(user.last_login_at) }}</TableCell>
             <TableCell class="min-w-[120px] px-6 py-4 text-xs text-muted-foreground truncate max-w-[200px]" :title="(user.admin_note as string) || ''">{{ (user.admin_note as string) || '-' }}</TableCell>
-            <TableCell class="min-w-[140px] px-6 py-4 text-right">
+            <TableCell class="min-w-[180px] px-6 py-4 text-right">
               <div class="flex flex-wrap items-center justify-end gap-2">
+                <Button as-child size="sm" variant="outline">
+                  <router-link :to="userPricesLink(user.id)">{{ t('admin.users.actions.userPrices') }}</router-link>
+                </Button>
                 <Button as-child size="sm" variant="outline">
                   <router-link :to="userDetailLink(user.id)">{{ t('admin.users.actions.detail') }}</router-link>
                 </Button>
@@ -488,9 +569,9 @@ onMounted(() => {
     <Dialog v-model:open="showModal" @update:open="(value) => { if (!value) closeModal() }">
       <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-xl p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle>{{ t('admin.users.modal.editTitle') }}</DialogTitle>
+          <DialogTitle>{{ isCreating ? t('admin.users.modal.createTitle') : t('admin.users.modal.editTitle') }}</DialogTitle>
         </DialogHeader>
-        <form class="space-y-4" @submit.prevent="handleSubmit">
+        <form class="space-y-4" @submit.prevent="handleSubmit(false)">
           <div class="grid grid-cols-1 gap-4">
             <div>
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.users.form.email') }}</label>
@@ -504,8 +585,17 @@ onMounted(() => {
             </div>
             <div>
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.users.form.password') }}</label>
-              <Input v-model="form.password" type="password" :placeholder="t('admin.users.form.passwordPlaceholder')" />
-              <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.users.form.passwordTip') }}</p>
+              <div class="flex gap-2">
+                <Input
+                  v-model="form.password"
+                  :type="isCreating ? 'text' : 'password'"
+                  :placeholder="isCreating ? t('admin.users.form.createPasswordPlaceholder') : t('admin.users.form.passwordPlaceholder')"
+                />
+                <Button v-if="isCreating" type="button" variant="outline" class="shrink-0" @click="generateRandomPassword">
+                  {{ t('admin.users.form.generatePassword') }}
+                </Button>
+              </div>
+              <p class="mt-1 text-xs text-muted-foreground">{{ isCreating ? t('admin.users.form.createPasswordTip') : t('admin.users.form.passwordTip') }}</p>
             </div>
             <div>
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.users.form.locale') }}</label>
@@ -556,6 +646,16 @@ onMounted(() => {
 
           <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button class="w-full sm:w-auto" type="button" variant="outline" @click="closeModal">{{ t('admin.common.cancel') }}</Button>
+            <Button
+              v-if="isCreating"
+              class="w-full sm:w-auto"
+              type="button"
+              variant="secondary"
+              :disabled="submitting"
+              @click="handleSubmit(true)"
+            >
+              {{ t('admin.users.actions.saveAndCopy') }}
+            </Button>
             <Button class="w-full sm:w-auto" type="submit" :disabled="submitting">{{ t('admin.common.save') }}</Button>
           </div>
         </form>

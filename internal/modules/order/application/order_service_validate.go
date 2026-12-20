@@ -115,11 +115,8 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 		if err := productdomain.ValidatePurchaseQuantity(product, item.Quantity); err != nil {
 			return nil, err
 		}
-		purchaseType := strings.TrimSpace(product.PurchaseType)
-		if purchaseType == "" {
-			purchaseType = constants.ProductPurchaseMember
-		}
-		if input.IsGuest && purchaseType == constants.ProductPurchaseMember {
+		// 游客下单已关闭，所有商品均需登录代理账户后下单。
+		if input.IsGuest {
 			return nil, ErrProductPurchaseNotAllowed
 		}
 		sku, err := resolveProductOrderSKU(s.productSKURepo, product, item.SKUID)
@@ -180,29 +177,18 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			wholesaleDiscount = decimal.Zero
 		}
 
-		// 3. 在已命中的商品级优惠单价基础上应用会员价。
+		// 3. 会员等级模式已取消，不计算会员等级折扣。
 		itemMemberDiscount := decimal.Zero
-		if !resellerOrder && userMemberLevelID > 0 && s.memberLevelService != nil {
-			memberUnitPrice, _ := s.memberLevelService.ResolveMemberPrice(userMemberLevelID, product.ID, sku.ID, unitPriceAmount)
-			if memberUnitPrice.LessThan(unitPriceAmount) {
-				itemMemberDiscount = unitPriceAmount.Sub(memberUnitPrice).
-					Mul(decimal.NewFromInt(int64(item.Quantity))).
-					Round(2)
-				unitPriceAmount = memberUnitPrice
-			}
-		}
 
-		// 4. 用户专属一口价：只有比上面算出的最终单价更低时才生效。
-		// 一口价不与活动价、批发价、会员等级价叠加，命中后把本行的三项商品级优惠清零，
-		// 差额统一记入会员优惠，保持 原价 - 优惠 = 实付 的账目口径。
-		if userPriceHit && userUnitPrice.LessThan(unitPriceAmount) {
+		// 4. 用户专属一口价：无论高于还是低于原价，只要命中即一律按专属价结算。
+		// 一口价不与活动价、批发价叠加，同时将原价基准与实付单价统一为专属价，避免高价时出现负优惠。
+		if userPriceHit {
+			basePrice = userUnitPrice
 			unitPriceAmount = userUnitPrice
 			promotion = nil
 			promotionDiscount = decimal.Zero
 			wholesaleDiscount = decimal.Zero
-			itemMemberDiscount = basePrice.Sub(userUnitPrice).
-				Mul(decimal.NewFromInt(int64(item.Quantity))).
-				Round(2)
+			itemMemberDiscount = decimal.Zero
 		}
 
 		promotionDiscountAmount = promotionDiscountAmount.Add(promotionDiscount).Round(2)

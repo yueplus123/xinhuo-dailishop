@@ -1,10 +1,9 @@
 import { computed, onMounted, ref, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Banknote, Home, ShoppingBag, Wallet, Gift, ShieldCheck, UserCircle, Megaphone, Key } from 'lucide-vue-next'
+import { Home, ShoppingBag } from 'lucide-vue-next'
 import { orderStatusLabel, orderStatusVariant } from '../utils/status'
 import type { PageAlert } from '../utils/alerts'
-import { useAppStore } from '../stores/app'
 import { useUserProfileStore } from '../stores/userProfile'
 import type { PublicMemberLevel } from '../api'
 import { useLocalized } from './useProduct'
@@ -24,42 +23,31 @@ export interface PersonalSectionItem {
 export function usePersonalCenter(sectionGetter: () => PersonalSection) {
   const router = useRouter()
   const { t, locale } = useI18n()
-  const appStore = useAppStore()
   const userProfileStore = useUserProfileStore()
 
+  // 仅保留「账户概览」与「我的订单」，其余钱包/推广/分销/礼品卡/安全/API/资料模块已取消
   const sectionItems: PersonalSectionItem[] = [
     { key: 'overview', label: 'personalCenter.tabs.overview', icon: Home },
     { key: 'orders', label: 'personalCenter.tabs.orders', icon: ShoppingBag },
-    { key: 'wallet', label: 'personalCenter.tabs.wallet', icon: Wallet },
-    { key: 'affiliate', label: 'personalCenter.tabs.affiliate', icon: Megaphone },
-    { key: 'reseller', label: 'personalCenter.tabs.reseller', icon: Banknote },
-    { key: 'giftCard', label: 'personalCenter.tabs.giftCard', icon: Gift },
-    { key: 'security', label: 'personalCenter.tabs.security', icon: ShieldCheck },
-    { key: 'api', label: 'personalCenter.tabs.api', icon: Key },
-    { key: 'profile', label: 'personalCenter.tabs.profile', icon: UserCircle },
   ]
 
   const sectionRouteMap: Record<PersonalSection, string> = {
     overview: '/me',
-    profile: '/me/profile',
-    security: '/me/security',
+    profile: '/me',
+    security: '/me',
     orders: '/me/orders',
-    wallet: '/me/wallet',
-    affiliate: '/me/affiliate',
-    reseller: '/me/reseller',
-    giftCard: '/me/gift-cards',
-    api: '/me/api',
+    wallet: '/me',
+    affiliate: '/me',
+    reseller: '/me',
+    giftCard: '/me',
+    api: '/me',
   }
 
-  const canAccessResellerConsole = computed(() => appStore.canAccessResellerConsole)
-  const visibleSectionItems = computed(() => {
-    return sectionItems.filter((item) => item.key !== 'reseller' || canAccessResellerConsole.value)
-  })
+  const canAccessResellerConsole = computed(() => false)
+  const visibleSectionItems = computed(() => sectionItems)
   const currentSection = computed<PersonalSection>(() => {
-    if (sectionGetter() === 'reseller' && !canAccessResellerConsole.value) {
-      return 'overview'
-    }
-    return sectionGetter()
+    const target = sectionGetter()
+    return target === 'orders' ? 'orders' : 'overview'
   })
   const globalAlert = ref<PageAlert | null>(null)
 

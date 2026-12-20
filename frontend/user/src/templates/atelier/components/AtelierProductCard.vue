@@ -87,17 +87,22 @@
 
     <!-- 价格 -->
     <div class="flex shrink-0 flex-col items-end tabular-nums">
-      <span
-        v-if="price.discounted"
-        class="theme-price-original text-[11px] leading-tight"
-        :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })"
-      >
-        {{ formatPrice(product.price_amount, siteCurrency) }}
-      </span>
-      <span class="flex items-baseline whitespace-nowrap font-mono" :class="price.class" :aria-label="price.aria">
-        <span v-if="siteCurrency" class="mr-1 font-sans text-[11px] font-semibold text-muted-foreground">{{ siteCurrency }}</span>
-        <b class="text-[16px] font-bold leading-none tracking-tight">{{ priceParts.int }}</b>
-        <span v-if="priceParts.dec" class="text-[12px] font-semibold opacity-70">.{{ priceParts.dec }}</span>
+      <template v-if="userAuthStore.isAuthenticated">
+        <span
+          v-if="price.discounted"
+          class="theme-price-original text-[11px] leading-tight"
+          :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })"
+        >
+          {{ formatPrice(product.price_amount, siteCurrency) }}
+        </span>
+        <span class="flex items-baseline whitespace-nowrap font-mono" :class="price.class" :aria-label="price.aria">
+          <span v-if="siteCurrency" class="mr-1 font-sans text-[11px] font-semibold text-muted-foreground">{{ siteCurrency }}</span>
+          <b class="text-[16px] font-bold leading-none tracking-tight">{{ priceParts.int }}</b>
+          <span v-if="priceParts.dec" class="text-[12px] font-semibold opacity-70">.{{ priceParts.dec }}</span>
+        </span>
+      </template>
+      <span v-else class="whitespace-nowrap text-xs font-semibold text-muted-foreground">
+        {{ t('products.loginToViewPrice') }}
       </span>
     </div>
 
@@ -215,19 +220,24 @@
     <!-- 底部：精密分隔线 + 等宽分级价格 + 快捷选购按钮 -->
     <div class="mt-auto flex items-end justify-between gap-2 border-t pt-3.5">
       <div class="flex min-w-0 flex-col tabular-nums">
-        <span
-          v-if="price.discounted"
-          class="theme-price-original truncate text-[11px] leading-tight"
-          :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })"
-        >
-          {{ formatPrice(product.price_amount, siteCurrency) }}
-        </span>
-        <span class="flex items-baseline whitespace-nowrap font-mono" :class="price.class" :aria-label="price.aria">
-          <span v-if="siteCurrency" class="mr-1 font-sans text-[11px] font-semibold text-muted-foreground">
-            {{ siteCurrency }}
+        <template v-if="userAuthStore.isAuthenticated">
+          <span
+            v-if="price.discounted"
+            class="theme-price-original truncate text-[11px] leading-tight"
+            :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })"
+          >
+            {{ formatPrice(product.price_amount, siteCurrency) }}
           </span>
-          <b class="text-[21px] font-extrabold leading-none tracking-[-0.03em]">{{ priceParts.int }}</b>
-          <span v-if="priceParts.dec" class="text-[12.5px] font-semibold opacity-70">.{{ priceParts.dec }}</span>
+          <span class="flex items-baseline whitespace-nowrap font-mono" :class="price.class" :aria-label="price.aria">
+            <span v-if="siteCurrency" class="mr-1 font-sans text-[11px] font-semibold text-muted-foreground">
+              {{ siteCurrency }}
+            </span>
+            <b class="text-[21px] font-extrabold leading-none tracking-[-0.03em]">{{ priceParts.int }}</b>
+            <span v-if="priceParts.dec" class="text-[12.5px] font-semibold opacity-70">.{{ priceParts.dec }}</span>
+          </span>
+        </template>
+        <span v-else class="whitespace-nowrap text-xs font-semibold text-muted-foreground">
+          {{ t('products.loginToViewPrice') }}
         </span>
       </div>
 
@@ -257,6 +267,7 @@ import { useI18n } from 'vue-i18n'
 import { ArrowRight, ShoppingCart } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl, placeholderHue } from '../../../utils/image'
 import { useLocalized, useProductLabels } from '../../../composables/useProduct'
+import { useUserAuthStore } from '../../../stores/userAuth'
 import { splitPrice } from '../utils/price'
 
 const props = withDefaults(defineProps<{
@@ -276,6 +287,7 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const userAuthStore = useUserAuthStore()
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
   getFulfillmentTypeLabel,

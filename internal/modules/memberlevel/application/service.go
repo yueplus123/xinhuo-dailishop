@@ -127,78 +127,21 @@ func (s *Service) DeleteLevelPrice(id uint) error {
 
 // --- 价格解析 ---
 
-// ResolveMemberPrice 解析会员价
-// 优先级：SKU级覆盖 > 商品级覆盖 > 等级折扣率 * basePrice
-// 返回会员价和会员优惠金额
+// ResolveMemberPrice 会员等级模式已取消，直接返回原价、0 优惠。
 func (s *Service) ResolveMemberPrice(levelID, productID, skuID uint, basePrice decimal.Decimal) (memberPrice decimal.Decimal, memberDiscount decimal.Decimal) {
-	if levelID == 0 {
-		return basePrice, decimal.Zero
-	}
-
-	// 检查会员等级是否启用，停用的等级不享受任何优惠
-	level, err := s.levelRepo.GetByID(levelID)
-	if err != nil || level == nil || !level.IsActive {
-		return basePrice, decimal.Zero
-	}
-
-	// 查找 SKU 级覆盖
-	if skuID > 0 {
-		skuPrice, err := s.priceRepo.GetByLevelAndProductAndSKU(levelID, productID, skuID)
-		if err == nil && skuPrice != nil && skuPrice.PriceAmount.Decimal.GreaterThan(decimal.Zero) {
-			mp := skuPrice.PriceAmount.Decimal.Round(2)
-			if mp.LessThan(basePrice) {
-				return mp, basePrice.Sub(mp).Round(2)
-			}
-			return basePrice, decimal.Zero
-		}
-	}
-
-	// 查找商品级覆盖
-	productPrice, err := s.priceRepo.GetByLevelAndProductAndSKU(levelID, productID, 0)
-	if err == nil && productPrice != nil && productPrice.PriceAmount.Decimal.GreaterThan(decimal.Zero) {
-		mp := productPrice.PriceAmount.Decimal.Round(2)
-		if mp.LessThan(basePrice) {
-			return mp, basePrice.Sub(mp).Round(2)
-		}
-		return basePrice, decimal.Zero
-	}
-
-	// 使用等级折扣率
-	rate := level.DiscountRate.Decimal
-	if rate.LessThanOrEqual(decimal.Zero) || rate.GreaterThanOrEqual(decimal.NewFromInt(100)) {
-		return basePrice, decimal.Zero
-	}
-	mp := basePrice.Mul(rate).Div(decimal.NewFromInt(100)).Round(2)
-	if mp.LessThan(basePrice) {
-		return mp, basePrice.Sub(mp).Round(2)
-	}
 	return basePrice, decimal.Zero
 }
 
-// ResolveCatalogPrice 解析目录展示价，口径与下单完全一致。
-//
-// 下单流程里活动价 → 批发价 → 会员等级价依次生效，最后才拿专属价去比较；专属价必须
-// 比这条路径的最终价更低才有意义。目录只有基础价可用（没有数量、也拿不到批发阶梯的
-// 命中情况），所以这里比的是"基础价 vs 专属价 vs 会员价"，取更低的那个：
-//   - 专属价低于会员价 → 展示专属价，调用方隐藏活动价（一口价不与活动叠加）；
-//   - 会员价更低 → 展示会员价；
-//   - 都不低于基础价 → 不命中。
-//
-// 上游对接目录和渠道目录都调这一份，避免两边各写一遍后慢慢跑偏。
+// ResolveCatalogPrice 解析目录展示价：会员等级模式已取消，仅按用户专属价解析。
+// 无论专属价高于还是低于基础价，只要命中即按专属价展示。
 func (s *Service) ResolveCatalogPrice(
 	book UserPriceBook, levelID, productID, skuID uint,
 	base decimal.Decimal,
 ) (price decimal.Decimal, hit bool, exclusive bool) {
-	best := base
-	if levelID > 0 {
-		if memberPrice, _ := s.ResolveMemberPrice(levelID, productID, skuID, base); memberPrice.LessThan(best) {
-			best, hit = memberPrice, true
-		}
+	if userPrice, ok := book.Resolve(productID, skuID, base); ok {
+		return userPrice, true, true
 	}
-	if userPrice, ok := book.Resolve(productID, skuID, base); ok && userPrice.LessThan(best) {
-		best, hit, exclusive = userPrice, true, true
-	}
-	return best, hit, exclusive
+	return base, false, false
 }
 
 // ResolveMemberPriceForProducts 批量解析会员价（用于商品列表）
@@ -224,95 +167,14 @@ func (s *Service) ResolveMemberPriceForProducts(levelID uint, productIDs []uint)
 
 // --- 等级升级 ---
 
-// CheckAndUpgrade 检查用户是否满足升级条件，只升不降
+// CheckAndUpgrade 会员等级模式已取消，不执行自动升级。
 func (s *Service) CheckAndUpgrade(userID uint) error {
-	const maxUpgradeAttempts = 3
-	for attempt := 0; attempt < maxUpgradeAttempts; attempt++ {
-		user, err := s.userRepo.GetByID(userID)
-		if err != nil || user == nil {
-			return err
-		}
-
-		levels, err := s.levelRepo.ListAllActive()
-		if err != nil {
-			return err
-		}
-		if len(levels) == 0 {
-			return nil
-		}
-
-		target, err := s.findUpgradeTarget(user, levels)
-		if err != nil || target == nil {
-			return err
-		}
-		affected, err := s.userRepo.UpdateMemberLevelIfCurrent(user.ID, user.MemberLevelID, target.ID)
-		if err != nil {
-			return err
-		}
-		if affected > 0 {
-			return nil
-		}
-	}
 	return nil
 }
 
-// CheckAndDowngrade 仅在退款前达标的等级因本次退款失去资格时回退。
-// qualifiedLevel 必须来自同一事务内扣减前的 qualifiedRefundLevel，前后使用相同门槛。
+// CheckAndDowngrade 会员等级模式已取消，不执行自动降级。
 func (s *Service) CheckAndDowngrade(userID uint, qualifiedLevel *memberleveldomain.MemberLevel) error {
-	if qualifiedLevel == nil {
-		return nil
-	}
-	const maxDowngradeAttempts = 3
-	for attempt := 0; attempt < maxDowngradeAttempts; attempt++ {
-		user, err := s.userRepo.GetByID(userID)
-		if err != nil {
-			return err
-		}
-		if user == nil {
-			return memberlevelcontract.ErrUserNotFound
-		}
-		if user.MemberLevelID != qualifiedLevel.ID {
-			return memberlevelcontract.ErrLevelUpdateConflict
-		}
-		if s.meetsThreshold(user, qualifiedLevel) {
-			return nil
-		}
-		levels, err := s.levelRepo.ListAllActive()
-		if err != nil {
-			return err
-		}
-		var targetID uint
-		for i := range levels {
-			level := &levels[i]
-			if level.SortOrder >= qualifiedLevel.SortOrder {
-				continue
-			}
-			if s.meetsThreshold(user, level) {
-				targetID = level.ID
-				break
-			}
-		}
-		if targetID == 0 {
-			fallback, err := s.levelRepo.GetDefault()
-			if err != nil {
-				return err
-			}
-			if fallback != nil {
-				targetID = fallback.ID
-			}
-		}
-		if targetID == user.MemberLevelID {
-			return nil
-		}
-		affected, err := s.userRepo.UpdateMemberLevelIfCurrent(user.ID, qualifiedLevel.ID, targetID)
-		if err != nil {
-			return err
-		}
-		if affected > 0 {
-			return nil
-		}
-	}
-	return memberlevelcontract.ErrLevelUpdateConflict
+	return nil
 }
 
 // qualifiedRefundLevel 在退款事务内锁定用户，仅返回退款前已满足门槛的启用等级快照。
@@ -447,20 +309,8 @@ func (s *Service) OnOrderRefunded(userID uint, amount decimal.Decimal) error {
 	return s.CheckAndDowngrade(userID, level)
 }
 
-// AssignDefaultLevel 为新用户分配默认等级
+// AssignDefaultLevel 会员等级模式已取消，不再为新用户分配默认等级。
 func (s *Service) AssignDefaultLevel(userID uint) error {
-	defaultLevel, err := s.levelRepo.GetDefault()
-	if err != nil || defaultLevel == nil {
-		return err
-	}
-	user, err := s.userRepo.GetByID(userID)
-	if err != nil || user == nil {
-		return err
-	}
-	if user.MemberLevelID == 0 {
-		user.MemberLevelID = defaultLevel.ID
-		return s.userRepo.Update(user)
-	}
 	return nil
 }
 

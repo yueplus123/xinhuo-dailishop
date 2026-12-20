@@ -12,18 +12,12 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold" :class="emailVerifiedVariant === 'success' ? 'bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]' : 'bg-[color:var(--gold-soft)] text-[color:var(--gold-strong)]'">{{ emailVerifiedLabel }}</span>
-        <span v-if="userProfileStore.currentLevel" class="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--gold-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--gold-strong)]">
-          <img v-if="isImagePath(userProfileStore.currentLevel?.icon)" :src="getImageUrl(userProfileStore.currentLevel!.icon)" class="h-3.5 w-3.5 object-contain" alt="" />
-          <span v-else-if="userProfileStore.currentLevel?.icon">{{ userProfileStore.currentLevel.icon }}</span>
-          <Crown v-else class="h-3.5 w-3.5" />
-          {{ levelName(userProfileStore.currentLevel) }}
-        </span>
       </div>
     </header>
 
-    <div class="grid grid-cols-1 items-start gap-[22px] lg:grid-cols-[248px_1fr]">
-      <!-- 侧栏 -->
-      <aside class="min-w-0 sticky top-[90px] max-[900px]:static">
+    <div class="grid grid-cols-1 items-start gap-[22px]">
+      <!-- 移动端侧栏（桌面端已由全局左侧导航栏承接） -->
+      <aside class="min-w-0 lg:hidden">
         <nav class="flex flex-col gap-0.5 rounded-xl border bg-card p-2.5 max-[900px]:flex-row max-[900px]:overflow-x-auto">
           <button
             v-for="item in visibleSectionItems"
@@ -58,85 +52,10 @@
               </div>
             </div>
             <div class="flex items-center gap-3 rounded-lg border bg-card p-4">
-              <div class="grid h-[42px] w-[42px] flex-none place-items-center rounded-xl bg-[color:var(--plum-soft)] text-[color:var(--plum)]"><Crown class="h-5 w-5" /></div>
-              <div>
-                <div class="text-xs text-muted-foreground">{{ t('personalCenter.memberLevel.currentLevel') }}</div>
-                <div class="mt-[3px] flex items-center gap-1.5 text-[15px] font-extrabold">
-                  <img v-if="isImagePath(userProfileStore.currentLevel?.icon)" :src="getImageUrl(userProfileStore.currentLevel!.icon)" class="h-3.5 w-3.5 object-contain" alt="" />
-                  <span>{{ levelName(userProfileStore.currentLevel) }}</span>
-                </div>
-              </div>
-            </div>
-            <div class="flex items-center gap-3 rounded-lg border bg-card p-4">
-              <div class="grid h-[42px] w-[42px] flex-none place-items-center rounded-xl bg-[color:var(--gold-soft)] text-[color:var(--gold-strong)]"><Percent class="h-5 w-5" /></div>
-              <div>
-                <div class="text-xs text-muted-foreground">{{ t('personalCenter.memberLevel.discountRate') }}</div>
-                <div class="mt-[3px] text-lg font-extrabold">{{ discountText }}</div>
-              </div>
-            </div>
-            <div class="flex items-center gap-3 rounded-lg border bg-card p-4">
               <div class="grid h-[42px] w-[42px] flex-none place-items-center rounded-xl bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]"><ShieldCheck class="h-5 w-5" /></div>
               <div>
                 <div class="text-xs text-muted-foreground">{{ t('personalCenter.overview.accountLabel') }}</div>
                 <div class="mt-[3px]"><span class="inline-flex items-center rounded-full px-2.5 py-1 text-[12.5px] font-semibold" :class="emailVerifiedVariant === 'success' ? 'bg-[color:var(--teal-soft)] text-[color:var(--teal-strong)]' : 'bg-[color:var(--gold-soft)] text-[color:var(--gold-strong)]'">{{ emailVerifiedLabel }}</span></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 会员等级卡 -->
-          <div v-if="userProfileStore.memberLevels.length > 0" class="rounded-xl border bg-card p-[22px]">
-            <div class="flex flex-wrap items-center justify-between gap-3.5">
-              <div class="flex items-center gap-3.5">
-                <div class="grid h-[46px] w-[46px] flex-none place-items-center rounded-md bg-primary/10 text-[22px]">
-                  <img v-if="isImagePath(userProfileStore.currentLevel?.icon)" :src="getImageUrl(userProfileStore.currentLevel!.icon)" class="h-7 w-7 object-contain" alt="" />
-                  <span v-else>{{ userProfileStore.currentLevel?.icon || '👤' }}</span>
-                </div>
-                <div>
-                  <p class="text-[11px] uppercase tracking-[0.06em] text-muted-foreground">{{ t('personalCenter.memberLevel.currentLevel') }}</p>
-                  <p class="mt-0.5 text-lg font-bold">{{ levelName(userProfileStore.currentLevel) }}</p>
-                </div>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-[12.5px] font-semibold text-primary">
-                  {{ t('personalCenter.memberLevel.discountRate') }}
-                  {{ userProfileStore.currentLevel && userProfileStore.currentLevel.discount_rate < 100
-                    ? t('personalCenter.memberLevel.discountOff', { n: userProfileStore.currentLevel.discount_rate / 10 })
-                    : t('personalCenter.memberLevel.noDiscount') }}
-                </span>
-                <span v-if="!userProfileStore.nextLevel && userProfileStore.currentLevel" class="inline-flex items-center rounded-full bg-[color:var(--teal-soft)] px-2.5 py-1 text-[12.5px] font-semibold text-[color:var(--teal-strong)]">{{ t('personalCenter.memberLevel.highestLevel') }}</span>
-              </div>
-            </div>
-
-            <div v-if="userProfileStore.nextLevel" class="mt-[18px] rounded-lg border border-primary/20 bg-primary/10 p-4">
-              <div class="flex items-center gap-3">
-                <div class="grid h-[38px] w-[38px] flex-none place-items-center rounded-md bg-secondary text-lg opacity-80">
-                  <img v-if="isImagePath(userProfileStore.nextLevel.icon)" :src="getImageUrl(userProfileStore.nextLevel.icon)" class="h-3.5 w-3.5 object-contain" alt="" />
-                  <span v-else>{{ userProfileStore.nextLevel.icon || '⭐' }}</span>
-                </div>
-                <div>
-                  <p class="text-[11px] uppercase tracking-[0.06em] text-muted-foreground">{{ t('personalCenter.memberLevel.nextLevel') }}</p>
-                  <div class="flex items-center gap-2">
-                    <span class="text-sm font-bold text-muted-foreground">{{ levelName(userProfileStore.nextLevel) }}</span>
-                    <span v-if="userProfileStore.nextLevel.discount_rate < 100" class="text-xs font-semibold text-primary">{{ t('personalCenter.memberLevel.discountOff', { n: userProfileStore.nextLevel.discount_rate / 10 }) }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div v-if="userProfileStore.upgradeProgress" class="mt-3.5 grid gap-3">
-                <div v-if="userProfileStore.upgradeProgress.rechargePercent !== null">
-                  <div class="mb-1.5 flex justify-between text-xs">
-                    <span class="text-muted-foreground">{{ t('personalCenter.memberLevel.rechargeProgress') }}</span>
-                    <span class="text-muted-foreground tabular-nums">{{ userProfileStore.upgradeProgress.recharged.toFixed(2) }} / {{ userProfileStore.upgradeProgress.rechargeThreshold.toFixed(2) }}</span>
-                  </div>
-                  <div class="h-1.5 overflow-hidden rounded-full bg-secondary"><div class="h-full rounded-full bg-primary transition-[width] duration-700" :style="{ width: userProfileStore.upgradeProgress.rechargePercent + '%' }"></div></div>
-                </div>
-                <div v-if="userProfileStore.upgradeProgress.spendPercent !== null">
-                  <div class="mb-1.5 flex justify-between text-xs">
-                    <span class="text-muted-foreground">{{ t('personalCenter.memberLevel.spendProgress') }}</span>
-                    <span class="text-muted-foreground tabular-nums">{{ userProfileStore.upgradeProgress.spent.toFixed(2) }} / {{ userProfileStore.upgradeProgress.spendThreshold.toFixed(2) }}</span>
-                  </div>
-                  <div class="h-1.5 overflow-hidden rounded-full bg-secondary"><div class="h-full rounded-full bg-primary transition-[width] duration-700" :style="{ width: userProfileStore.upgradeProgress.spendPercent + '%' }"></div></div>
-                </div>
               </div>
             </div>
           </div>
@@ -227,10 +146,9 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { Crown, ShoppingBag, ShieldCheck, Percent, BadgePercent } from 'lucide-vue-next'
+import { ShoppingBag, ShieldCheck, BadgePercent } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { getImageUrl } from '../../utils/image'
 import ProfilePanel from '../../views/personal/ProfilePanel.vue'
 import SecurityPanel from '../../views/personal/SecurityPanel.vue'
 import OrdersPanel from '../../views/personal/OrdersPanel.vue'
@@ -249,7 +167,7 @@ const props = withDefaults(defineProps<{ section?: PersonalSection }>(), {
 const {
   userProfileStore, canAccessResellerConsole, visibleSectionItems, currentSection, globalAlert,
   displayInitial, switchSection, statusLabel, statusVariant, formatMoney, formatDate,
-  emailVerifiedLabel, emailVerifiedVariant, discountText, isImagePath, levelName, exclusivePriceItems,
+  emailVerifiedLabel, emailVerifiedVariant, exclusivePriceItems,
   visibleExclusivePriceItems, hasMoreExclusivePrices, exclusivePriceExpanded, toggleExclusivePrices,
 } = usePersonalCenter(() => props.section)
 </script>
