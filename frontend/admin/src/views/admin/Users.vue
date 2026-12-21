@@ -73,6 +73,7 @@ const error = ref('')
 const editingId = ref<number | null>(null)
 const siteCurrency = ref('CNY')
 const siteBaseUrl = ref('')
+const resetPasswordMode = ref(false)
 const form = reactive({
   email: '',
   nickname: '',
@@ -240,6 +241,7 @@ const changePageSize = (size: number) => {
 
 const openCreateModal = () => {
   editingId.value = null
+  resetPasswordMode.value = false
   form.email = ''
   form.nickname = ''
   form.password = ''
@@ -254,6 +256,7 @@ const openCreateModal = () => {
 
 const openEditModal = (user: AdminUser) => {
   editingId.value = user.id
+  resetPasswordMode.value = false
   form.email = user.email || ''
   form.nickname = user.display_name || ''
   form.password = ''
@@ -269,6 +272,8 @@ const openEditModal = (user: AdminUser) => {
 const closeModal = () => {
   showModal.value = false
   editingId.value = null
+  resetPasswordMode.value = false
+  form.password = ''
   error.value = ''
   clearErrors()
 }
@@ -321,7 +326,7 @@ const handleSubmit = async (copyAfterSave = false) => {
     await adminAPI.updateUser(editingId.value, {
       email: form.email,
       nickname: form.nickname,
-      password: form.password || undefined,
+      password: resetPasswordMode.value && form.password.trim() ? form.password.trim() : undefined,
       locale: form.locale,
       email_verified: form.email_verified === 'verified',
       status: form.status,
@@ -571,28 +576,43 @@ onMounted(() => {
         <DialogHeader>
           <DialogTitle>{{ isCreating ? t('admin.users.modal.createTitle') : t('admin.users.modal.editTitle') }}</DialogTitle>
         </DialogHeader>
-        <form class="space-y-4" @submit.prevent="handleSubmit(false)">
+        <form class="space-y-4" autocomplete="off" @submit.prevent="handleSubmit(false)">
           <div class="grid grid-cols-1 gap-4">
             <div>
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.users.form.email') }}</label>
-              <Input v-model="form.email" :placeholder="t('admin.users.form.emailPlaceholder')" />
+              <Input v-model="form.email" autocomplete="off" :placeholder="t('admin.users.form.emailPlaceholder')" />
               <p v-if="formErrors.email" class="text-xs text-destructive mt-1">{{ formErrors.email }}</p>
             </div>
             <div>
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.users.form.nickname') }}</label>
-              <Input v-model="form.nickname" :placeholder="t('admin.users.form.nicknamePlaceholder')" maxlength="32" />
+              <Input v-model="form.nickname" autocomplete="off" :placeholder="t('admin.users.form.nicknamePlaceholder')" maxlength="32" />
               <p v-if="formErrors.nickname" class="text-xs text-destructive mt-1">{{ formErrors.nickname }}</p>
             </div>
             <div>
               <label class="block text-xs font-medium text-muted-foreground mb-1.5">{{ t('admin.users.form.password') }}</label>
-              <div class="flex gap-2">
+              <div v-if="isCreating || resetPasswordMode" class="flex gap-2">
                 <Input
                   v-model="form.password"
-                  :type="isCreating ? 'text' : 'password'"
+                  type="text"
+                  autocomplete="new-password"
                   :placeholder="isCreating ? t('admin.users.form.createPasswordPlaceholder') : t('admin.users.form.passwordPlaceholder')"
                 />
-                <Button v-if="isCreating" type="button" variant="outline" class="shrink-0" @click="generateRandomPassword">
+                <Button type="button" variant="outline" class="shrink-0" @click="generateRandomPassword">
                   {{ t('admin.users.form.generatePassword') }}
+                </Button>
+                <Button
+                  v-if="!isCreating"
+                  type="button"
+                  variant="ghost"
+                  class="shrink-0"
+                  @click="resetPasswordMode = false; form.password = ''"
+                >
+                  {{ t('admin.common.cancel') }}
+                </Button>
+              </div>
+              <div v-else>
+                <Button type="button" variant="outline" size="sm" @click="resetPasswordMode = true; form.password = ''">
+                  {{ t('admin.users.form.resetPassword') }}
                 </Button>
               </div>
               <p class="mt-1 text-xs text-muted-foreground">{{ isCreating ? t('admin.users.form.createPasswordTip') : t('admin.users.form.passwordTip') }}</p>
